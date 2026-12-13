@@ -67,7 +67,8 @@
     .win-red { color:#dc3545; font-weight:900; }
     .settlement-box { background:#eaf6ee; border:1px solid #9ed3ae; border-radius:10px; padding:12px; }
     @media (max-width: 900px) { .grid.two,.grid.three,.grid.four { grid-template-columns:1fr; } body { padding:8px; } .content { padding:14px; } .sync { position: static; margin-bottom:8px; display:inline-block; } }
-  </style>
+  .mobile-card{max-width:560px;margin:auto;display:grid;gap:12px}.mobile-player{display:grid;grid-template-columns:minmax(0,1fr) 48px 36px 48px;align-items:center;gap:6px;padding:12px 0}.mobile-player button,.hole-nav button{min-height:48px;font-size:22px}.mobile-player strong{text-align:center;font-size:24px}.hole-nav{display:flex;justify-content:space-between;align-items:center;text-align:center}.hole-nav h3{margin:0}.mobile-save{min-height:52px;font-size:18px}.hole-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:5px}.hole-grid button{padding:10px 4px}.mobile-card .team-box{padding:12px}.tabs{gap:4px}.tab-button{white-space:normal}@media(max-width:480px){.tab-button{padding:9px}.mobile-player{grid-template-columns:minmax(0,1fr) 44px 30px 44px}.mobile-player button{padding:6px}}
+</style>
 </head>
 <body>
   <div class="sync" id="syncStatus">🔄 Connecting...</div>
@@ -648,6 +649,7 @@
     async function editRating(id){
       if(window.currentRole!=='admin') return;
       const c=state.courses[id];
+      if(roundsArray().some(r=>r.courseId===id&&Object.keys(state.scores[r.id]||{}).length))return alert('Clear scores before changing ratings.');
       const tee=prompt('Tee box',c.tee||tripCourses[id]?.tee||''); if(tee===null) return;
       const rating=prompt('Official course rating for '+c.pars.length+' holes',c.rating??''); if(rating===null) return;
       const slope=prompt('Official slope rating',c.slope??''); if(slope===null) return;
@@ -679,7 +681,7 @@
       if(!roundId){ $('scorecard').innerHTML = '<div class="empty">Select a round to enter live scores.</div>'; return; }
       if(players.length===0){ $('scorecard').innerHTML = '<div class="empty">Add players before scoring.</div>'; return; }
       const round = state.rounds[roundId];
-      if(round.competition){ $('scorecard').innerHTML='<div class="empty">Competition score entry will be enabled in the match scoring update.</div>'; return; }
+      if(round.competition){ renderMobile(roundId); return; }
       const header = Array.from({length:holeCountFor(roundId)},(_,i)=>`<th>${i+1}<br><span class="mini">Par ${roundCard(roundId).pars[i]} • HCP ${roundCard(roundId).handicapIndexes[i]}</span></th>`).join('');
       const rows = players.map(p => {
         const totals = playerTotals(roundId,p);
@@ -739,19 +741,7 @@
       });
     }
 
-    function calculateTeamCup(){
-      let blue = 0, red = 0;
-      roundsArray().forEach(r => {
-        if(r.competition) return;
-        if(playersArray().some(p=>courseHandicap(r.id,p)===null)) return;
-        const blueNet = playersArray().filter(p=>p.team==='blue').reduce((sum,p)=>sum+playerTotals(r.id,p).net,0);
-        const redNet = playersArray().filter(p=>p.team==='red').reduce((sum,p)=>sum+playerTotals(r.id,p).net,0);
-        const blueHoles = playersArray().filter(p=>p.team==='blue').reduce((sum,p)=>sum+playerTotals(r.id,p).holes,0);
-        const redHoles = playersArray().filter(p=>p.team==='red').reduce((sum,p)=>sum+playerTotals(r.id,p).holes,0);
-        if(blueHoles || redHoles){ if(blueNet < redNet) blue += 1; else if(redNet < blueNet) red += 1; else { blue += .5; red += .5; } }
-      });
-      return { blue, red };
-    }
+    function calculateTeamCup(){let blue=0,red=0;for(const r of roundsArray().filter(competitionReady)){lineup(r).forEach((m,i)=>{const x=matchResult(r.id,i);if(x.done){blue+=x.lead>0?1:x.lead===0?.5:0;red+=x.lead<0?1:x.lead===0?.5:0;}});}return {blue,red};}
 
     function renderStats(){
       const cup=calculateTeamCup();
@@ -759,15 +749,7 @@
       $('homeStats').innerHTML = `<div class="stat-card"><div class="stat-value">${cup.blue}</div><div class="stat-label">${escapeHtml(teamName('blue'))} Points</div></div><div class="stat-card red"><div class="stat-value">${cup.red}</div><div class="stat-label">${escapeHtml(teamName('red'))} Points</div></div><div class="stat-card"><div class="stat-value">${p.length}</div><div class="stat-label">Players</div></div><div class="stat-card"><div class="stat-value">${rounds.length}</div><div class="stat-label">Rounds</div></div>`;
     }
 
-    function renderCurrentMatches(){
-      const rounds = roundsArray();
-      const lines = rounds.map(r => {
-        const leaders = roundLeaderboard(r.id).filter(p=>p.holes>0 && p.net!==null).slice(0,3);
-        if(!leaders.length) return '';
-        return `<div class="card"><div class="leader">${escapeHtml(r.name)}</div>${leaders.map((p,i)=>`<div>${i+1}. <b>${escapeHtml(p.name)}</b> <span class="pill ${p.team}">${escapeHtml(teamName(p.team))}</span> Net ${p.net}, Thru ${p.holes}</div>`).join('')}</div>`;
-      }).filter(Boolean);
-      $('currentMatches').innerHTML = lines.length ? `<div class="grid three">${lines.join('')}</div>` : '<div class="empty">No live scores entered yet.</div>';
-    }
+    function renderCurrentMatches(){const lines=roundsArray().filter(competitionReady).flatMap(r=>lineup(r).map((m,i)=>{const x=matchResult(r.id,i);return `<div class="card"><b>${escapeHtml(r.name)} · Match ${i+1}</b><p>${escapeHtml(m.blue.map(k=>state.teams[k]?.name).join(' / '))} vs ${escapeHtml(m.red.map(k=>state.teams[k]?.name).join(' / '))}</p><b>${escapeHtml(x.label)}</b> · Thru ${x.thru}</div>`;}));$('currentMatches').innerHTML=lines.length?`<div class="grid three">${lines.join('')}</div>`:'<div class="empty">No finalized matchups yet.</div>'; }
 
     function addExpense(){
       const category=$('expenseCategory').value, amount=parseFloat($('expenseAmount').value), paidById=$('expensePaidBy').value;
@@ -833,7 +815,7 @@
     function validLineup(r){const rows=lineup(r);return ['blue','red'].every(t=>{const ids=rows.flatMap(m=>m[t]);return ids.length===8&&new Set(ids).size===8&&ids.every(id=>state.teams[id]?.team===t);});}
     function selectSession(id){selectedSession=id;renderMatchups();applyRole();}
     function setSlot(i,t,j,id){matchAction(async()=>{const r=state.rounds[selectedSession];if(!r||r.lineupLocked||!state.trip.draftLocked)return;const rows=lineup(r);if(id&&state.teams[id]?.team!==t)return;if(id&&rows.some((m,k)=>m[t].some((v,l)=>v===id&&(k!==i||l!==j))))return alert('Golfer already assigned. Clear their previous slot first.');rows[i][t][j]=id;await patch('rounds/'+selectedSession,{lineup:rows});});}
-    function lockLineup(){matchAction(async()=>{const r=state.rounds[selectedSession];if(!r)return;if(!r.lineupLocked&&(!state.trip.draftLocked||!validLineup(r)))return alert('Lock the draft and assign every golfer exactly once.');if(confirm(r.lineupLocked?'Unlock lineup?':'Finalize lineup?'))await patch('rounds/'+selectedSession,{lineupLocked:!r.lineupLocked});});}
+    function lockLineup(){matchAction(async()=>{const r=state.rounds[selectedSession];if(!r)return;if(r.lineupLocked&&Object.keys(state.scores[selectedSession]||{}).length)return alert('Cannot unlock a scored lineup.');if(!r.lineupLocked&&(!state.trip.draftLocked||!validLineup(r)))return alert('Lock the draft and assign every golfer exactly once.');if(confirm(r.lineupLocked?'Unlock lineup?':'Finalize lineup?'))await patch('rounds/'+selectedSession,{lineupLocked:!r.lineupLocked});});}
     function shuffled(a){a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
     function generateLineup(method){matchAction(async()=>{const r=state.rounds[selectedSession];if(!r||r.lineupLocked||!state.trip.draftLocked)return;const size=r.format==='singles'?1:2, all=playersArray(), blue=all.filter(p=>p.team==='blue'),red=all.filter(p=>p.team==='red');if(blue.length!==8||red.length!==8)return alert('Eight golfers per team required.');
       const ch=p=>courseHandicap(selectedSession,p)??Number(p.handicap)*(size===2&&r.format==='scramble'?0.5:1);
@@ -843,10 +825,31 @@
       let best=null,cost=Infinity;for(let k=0;k<(method==='random'?1:4000);k++){const x=shuffled(blue),y=shuffled(red),rows=[];let c=0;for(let i=0;i<8;i+=size){const a=x.slice(i,i+size),b=y.slice(i,i+size);rows.push({blue:a.map(p=>p.id),red:b.map(p=>p.id)});c+=Math.abs(strength(a)-strength(b));if(method==='rotational'){if(size===2)c+=100*(repeats(a[0].id,a[1].id,true)+repeats(b[0].id,b[1].id,true));for(const p of a)for(const q of b)c+=100*repeats(p.id,q.id,false);}}if(c<cost){cost=c;best=rows;}}
       if(confirm('Replace this session lineup?'))await patch('rounds/'+selectedSession,{lineup:best,pairingMethod:method});});}
     function renderMatchups(){const r=state.rounds[selectedSession], admin=window.currentRole==='admin', editable=admin&&state.trip.draftLocked&&r&&!r.lineupLocked;
-      $('matchSetup').innerHTML=`<div class="input-row"><button data-admin onclick="setupSessions()">Create 2027 Sessions</button><button data-admin class="secondary" onclick="editTeamNames()">Edit Team Names</button><div><label>Session</label><select onchange="selectSession(this.value)">${sessionDefs.map(d=>`<option value="${d[0]}" ${d[0]===selectedSession?'selected':''}>${escapeHtml(d[1])}</option>`).join('')}</select></div></div>`;
+      $('matchSetup').innerHTML=`<div class="input-row"><button data-admin onclick="setupSessions()">Create 2027 Sessions</button><button data-admin class="secondary" onclick="editTeamNames()">Edit Team Names</button><button data-admin onclick="editAllowances()">Handicap Allowances</button><div><label>Session</label><select onchange="selectSession(this.value)">${sessionDefs.map(d=>`<option value="${d[0]}" ${d[0]===selectedSession?'selected':''}>${escapeHtml(d[1])}</option>`).join('')}</select></div></div>`;
       if(!r){$('matchBoard').innerHTML='<div class="empty">Create tournament sessions to begin.</div>';return;}
       const rows=lineup(r);$('matchBoard').innerHTML=`<div class="card"><b>${escapeHtml(r.name)}</b> • ${holeCountFor(selectedSession)} holes • ${rows.length} points • ${r.lineupLocked?'Locked':'Open'}<p class="mini">${!state.trip.draftLocked?'Lock the team draft before assigning matchups.':'Balanced and rotational methods use course handicaps when available, otherwise Handicap Index estimates.'}</p>${editable?'<div class="input-row"><button onclick="generateLineup(\'balanced\')">Balanced</button><button onclick="generateLineup(\'random\')">Random</button><button onclick="generateLineup(\'rotational\')">Rotational</button></div>':''}<button data-admin onclick="lockLineup()">${r.lineupLocked?'Unlock lineup':'Lock lineup'}</button></div>`+rows.map((m,i)=>`<div class="card" style="margin-top:12px"><h3>Match ${i+1}</h3><div class="grid two">${['blue','red'].map(t=>`<div class="team-box ${t==='red'?'red':''}"><b>${escapeHtml(teamName(t))}</b>${m[t].map((id,j)=>editable?`<select style="margin-top:8px" onchange="setSlot(${i},'${t}',${j},this.value)"><option value="">Select golfer</option>${playersArray().filter(p=>p.team===t).map(p=>`<option value="${p.id}" ${p.id===id?'selected':''} ${p.id!==id&&rows.some(x=>x[t].includes(p.id))?'disabled':''}>${escapeHtml(p.name)} (${p.handicap})</option>`).join('')}</select>`:`<p>${escapeHtml(state.teams[id]?.name||'Unassigned')}</p>`).join('')}</div>`).join('')}</div></div>`).join('');}
     Object.assign(window,{editTeamNames,setupSessions,selectSession,setSlot,lockLineup,generateLineup});
+
+    const allowanceDefaults={bestball:90,combined:100,singles:100,scrambleLow:35,scrambleHigh:15};
+    function allowances(){return {...allowanceDefaults,...state.trip.allowances};}
+    function editAllowances(){matchAction(async()=>{if(roundsArray().some(r=>r.competition&&Object.keys(state.scores[r.id]||{}).length))return alert('Clear competition scores before changing allowances.');const a=allowances();for(const k of Object.keys(a)){const v=prompt(k+' allowance (%)',a[k]);if(v===null)return;if(!v.trim()||!Number.isFinite(+v)||+v<0||+v>100)return alert('Invalid percentage');a[k]=+v;}await patch('trip',{allowances:a});});}
+    function matchHandicaps(id,i){const r=state.rounds[id],m=lineup(r)[i],a=allowances(),c=state.courses[r.courseId];if(!c||!Array.isArray(c.pars)||!Array.isArray(c.handicapIndexes)||c.pars.length!==c.handicapIndexes.length||new Set(c.handicapIndexes).size!==c.pars.length||!c.handicapIndexes.every(x=>Number.isInteger(x)&&x>=1&&x<=c.pars.length))return null;const values={};for(const t of ['blue','red']){const hs=m[t].map(p=>state.teams[p]?courseHandicap(id,state.teams[p]):null);if(hs.some(h=>h===null))return null;if(r.format==='scramble'){hs.sort((a,b)=>a-b);values['pair-'+i+'-'+t]=Math.round((hs[0]*a.scrambleLow+hs[1]*a.scrambleHigh)/100);}else m[t].forEach((p,j)=>values[p]=Math.round(hs[j]*a[r.format]/100));}const low=Math.min(...Object.values(values));return Object.fromEntries(Object.entries(values).map(([k,v])=>[k,v-low]));}
+    function matchKeys(r,i,t){return r.format==='scramble'?['pair-'+i+'-'+t]:lineup(r)[i][t];}
+    function matchStroke(id,ph,h){const n=holeCountFor(id);return Math.floor(ph/n)+Number(roundCard(id).handicapIndexes[h-1]<=ph%n);}
+    function matchResult(id,i){const r=state.rounds[id],n=holeCountFor(id),ph=matchHandicaps(id,i);let lead=0,thru=0,done=false,results=[];if(!ph)return {lead,thru,done,results,label:'Rating pending'};for(let h=1;h<=n;h++){const sides=['blue','red'].map(t=>matchKeys(r,i,t).map(k=>{const g=getScore(id,k,h);return g>0?g-matchStroke(id,ph[k],h):null;}));if(sides.flat().some(x=>x===null))break;const totals=sides.map(s=>r.format==='bestball'?Math.min(...s):s.reduce((a,b)=>a+b,0));const w=Math.sign(totals[1]-totals[0]);lead+=w;thru=h;results.push(w);if(Math.abs(lead)>n-h||h===n){done=true;break;}}const side=lead?teamName(lead>0?'blue':'red'):'';return {lead,thru,done,results,label:done?(lead?side+' wins '+Math.abs(lead)+(n-thru?' & '+(n-thru):' UP'):'Halved'):lead?side+' '+Math.abs(lead)+' UP'+(Math.abs(lead)===n-thru?' · Dormie':''):'All square'};}
+    function competitionReady(r){return r?.competition&&r.lineupLocked&&state.trip.draftLocked&&validLineup(r);}
+    let mobileRound='',mobileGroup=0,mobileHole=1,mobileBusy=false;
+    const localDrafts={};
+    function draftKey(id,g,h){return 'nisswa-score:'+($('accountLabel').textContent||'')+':'+id+':'+g+':'+h;}
+    function readDraft(key){try{return JSON.parse(localStorage.getItem(key))||localDrafts[key]||{};}catch(e){return localDrafts[key]||{};}}
+    function storeDraft(key,v){localDrafts[key]=v;try{localStorage.setItem(key,JSON.stringify(v));}catch(e){}}
+    function clearDraft(key){delete localDrafts[key];try{localStorage.removeItem(key);}catch(e){}}
+    function mobileGroupChange(v){mobileGroup=+v;mobileHole=1;renderScorecard();}
+    function mobileNavigate(h){mobileHole=h;renderScorecard();}
+    function mobileEntries(id,g){const r=state.rounds[id],rows=lineup(r),indices=r.format==='singles'?[g*2,g*2+1]:[g];return ['blue','red'].flatMap(t=>indices.flatMap(i=>matchKeys(r,i,t).map(k=>({k,t,i,name:r.format==='scramble'?rows[i][t].map(p=>state.teams[p]?.name).join(' / '):state.teams[k]?.name}))));}
+    function changeMobile(k,d){const key=draftKey(mobileRound,mobileGroup,mobileHole),v=readDraft(key),base=v[k]??(getScore(mobileRound,k,mobileHole)||roundCard(mobileRound).pars[mobileHole-1]);v[k]=Math.max(1,Math.min(30,base+d));storeDraft(key,v);renderScorecard();}
+    async function saveMobile(){if(mobileBusy||!window.currentRole)return;const id=mobileRound,g=mobileGroup,h=mobileHole,r=state.rounds[id];if(!competitionReady(r))return;const key=draftKey(id,g,h),v=readDraft(key),changes={};for(const e of mobileEntries(id,g)){v[e.k]=v[e.k]??(getScore(id,e.k,h)||roundCard(id).pars[h-1]);changes[e.k+'/h'+h]=v[e.k];}storeDraft(key,v);mobileBusy=true;renderScorecard();try{await patch('scores/'+id,changes);clearDraft(key);if(mobileRound===id&&mobileGroup===g&&mobileHole===h)mobileHole=Math.min(h+1,holeCountFor(id));}catch(e){alert('Not saved to server. Draft retained on this device: '+e.message);}finally{mobileBusy=false;renderScorecard();}}
+    function renderMobile(id){const r=state.rounds[id];if(mobileRound!==id){mobileRound=id;mobileGroup=0;mobileHole=1;}if(!competitionReady(r)){$('scorecard').innerHTML='<div class="empty">Finalize the draft and session lineup before scoring.</div>';return;}const n=holeCountFor(id),h=mobileHole,g=mobileGroup,entries=mobileEntries(id,g),key=draftKey(id,g,h),v=readDraft(key),indices=r.format==='singles'?[g*2,g*2+1]:[g];const pending=indices.some(i=>!matchHandicaps(id,i));$('scorecard').innerHTML=`<div class="mobile-card"><label>Foursome</label><select onchange="mobileGroupChange(this.value)" ${mobileBusy?'disabled':''}>${Array.from({length:4},(_,i)=>`<option value="${i}" ${i===g?'selected':''}>Group ${i+1} — ${escapeHtml(mobileEntries(id,i).map(e=>e.name).join(' / '))}</option>`).join('')}</select><p class="mini" style="margin:12px 0">${pending?'Rating pending — gross scores only.':'Testing only — course data and allowances not yet certified.'}</p>${indices.map(i=>`<div class="card">Match ${i+1}: <b>${escapeHtml(matchResult(id,i).label)}</b> · Thru ${matchResult(id,i).thru}</div>`).join('')}<div class="hole-nav"><button onclick="mobileNavigate(${h-1})" ${h===1||mobileBusy?'disabled':''}>◀</button><div><h3>Hole ${h} / ${n}</h3>Par ${roundCard(id).pars[h-1]} · SI ${roundCard(id).handicapIndexes[h-1]}</div><button onclick="mobileNavigate(${h+1})" ${h===n||mobileBusy?'disabled':''}>▶</button></div>${['blue','red'].map(t=>`<div class="team-box ${t==='red'?'red':''}"><b>${escapeHtml(teamName(t))}</b>${entries.filter(e=>e.t===t).map(e=>{const ph=matchHandicaps(id,e.i),s=ph?matchStroke(id,ph[e.k],h):null;return `<div class="mobile-player"><div><b>${escapeHtml(e.name)}</b><div class="mini">${s===null?'Rating pending':'Match strokes: '+s}</div></div><button ${mobileBusy?'disabled':''} onclick="changeMobile('${e.k}',-1)">−</button><strong>${v[e.k]??(getScore(id,e.k,h)||roundCard(id).pars[h-1])}</strong><button ${mobileBusy?'disabled':''} onclick="changeMobile('${e.k}',1)">+</button></div>`;}).join('')}</div>`).join('')}<button class="mobile-save" onclick="saveMobile()" ${mobileBusy?'disabled':''}>${mobileBusy?'Waiting for server…':h===n?'Save final hole':'Save & next hole'}</button><p class="mini">${mobileBusy?'Draft retained locally until acknowledged.':Object.keys(v).length?'Unsaved local draft':'Saved holes are green; default scores are par until saved.'}</p><div class="hole-grid">${Array.from({length:n},(_,i)=>`<button ${mobileBusy?'disabled':''} style="background:${i+1===h?'#234f8f':entries.every(e=>getScore(id,e.k,i+1)>0)?'#196619':'#6c757d'}" onclick="mobileNavigate(${i+1})">${i+1}</button>`).join('')}</div></div>`;}
 
     function escapeHtml(value){
       return String(value ?? '').replace(/[&<>'"]/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[ch]));
