@@ -147,7 +147,7 @@
           <h2>Players & Teams</h2>
           <div class="input-row">
             <div><label>Player Name</label><input id="playerName" placeholder="Name"></div>
-            <div><label>Handicap</label><input id="playerHandicap" type="number" step="0.1" min="0" max="54" placeholder="12.4"></div>
+            <div><label>Handicap Index (negative for plus)</label><input id="playerHandicap" type="number" step="0.1" max="54" placeholder="12.4"></div>
             <div><label>Team</label><select id="playerTeam"><option value="blue">Blue Team</option><option value="red">Red Team</option></select></div>
             <button data-admin onclick="addPlayer()">Add Player</button>
           </div>
@@ -442,6 +442,9 @@
     ]
   }
 };
+    for (const [id,c] of Object.entries(tripCourses)) {
+      c.tee = id.includes('deacons') ? 'Combo' : 'Blue';
+    }
     function roundCard(roundId){ const c=state.courses[state.rounds[roundId]?.courseId]; return c && Array.isArray(c.pars) && Array.isArray(c.handicapIndexes) && c.pars.length===c.handicapIndexes.length ? c : {pars:defaultPars,handicapIndexes:defaultHcp}; }
     function holeCountFor(roundId){ return roundCard(roundId).pars.length; }
     const defaultPars = [4,4,3,5,4,4,3,5,4,4,4,3,5,4,4,3,5,4];
@@ -527,7 +530,7 @@
 
     function addPlayer(){
       const name=$('playerName').value.trim(), handicap=parseFloat($('playerHandicap').value), team=$('playerTeam').value;
-      if(!name || Number.isNaN(handicap)) return alert('Enter player name and handicap.');
+      if(!name || !Number.isFinite(handicap) || handicap > 54) return alert('Enter player name and handicap.');
       add('teams', {name, handicap, team}).then(()=>{ $('playerName').value=''; $('playerHandicap').value=''; });
     }
     function removePlayer(id){ if(confirm('Delete this player?')) del(`teams/${id}`); }
@@ -536,7 +539,7 @@
     function renderTeams(){
       const blue = playersArray().filter(p=>p.team==='blue').sort((a,b)=>a.name.localeCompare(b.name));
       const red = playersArray().filter(p=>p.team==='red').sort((a,b)=>a.name.localeCompare(b.name));
-      const item = p => `<div class="player-item"><div><b>${escapeHtml(p.name)}</b><br><span class="mini">Handicap: ${p.handicap}</span></div><button class="delete" data-admin onclick="removePlayer('${p.id}')">Delete</button></div>`;
+      const item = p => `<div class="player-item"><div><b>${escapeHtml(p.name)}</b><br><span class="mini">Handicap Index: ${p.handicap}</span></div><button class="delete" data-admin onclick="removePlayer('${p.id}')">Delete</button></div>`;
       $('blueTeamList').innerHTML = blue.length ? blue.map(item).join('') : '<div class="empty">No blue players yet.</div>';
       $('redTeamList').innerHTML = red.length ? red.map(item).join('') : '<div class="empty">No red players yet.</div>';
     }
@@ -563,7 +566,7 @@
 
     function renderCourses(){
       const courses = Object.entries(state.courses || {}).sort(([a],[b]) => (Object.keys(tripCourses).indexOf(a)+1)-(Object.keys(tripCourses).indexOf(b)+1));
-      $('coursesList').innerHTML = courses.length ? courses.map(([id,c]) => `<div class="course-item"><div><b>${escapeHtml(c.name)}</b><br><span class="mini">📅 ${escapeHtml(c.date)} • ⏰ ${escapeHtml(c.time)} • ${c.pars?.length || 18} holes • Par ${c.pars?.reduce((a,b)=>a+b,0) || 72}</span></div><button class="delete" data-admin onclick="removeCourse('${id}')">Delete</button></div>`).join('') : '<div class="empty">No courses scheduled yet.</div>';
+      $('coursesList').innerHTML = courses.length ? courses.map(([id,c]) => `<div class="course-item"><div><b>${escapeHtml(c.name)}</b><br><span class="mini">📅 ${escapeHtml(c.date)} • ⏰ ${escapeHtml(c.time)} • ${c.pars?.length || 18} holes • Par ${c.pars?.reduce((a,b)=>a+b,0) || 72} • ${escapeHtml(c.tee||tripCourses[id]?.tee||"Tee not set")} • ${c.rating!=null&&c.slope!=null?`${c.rating} / ${c.slope}`:"Rating pending"}</span></div><button data-admin onclick="editRating('${id}')">Edit Rating</button><button class="delete" data-admin onclick="removeCourse('${id}')">Delete</button></div>`).join('') : '<div class="empty">No courses scheduled yet.</div>';
     }
 
     function addRound(){
@@ -591,14 +594,30 @@
       $('expensePaidBy').innerHTML = ['<option value="">Who paid?</option>'].concat(playersArray().map(p=>`<option value="${p.id}">${escapeHtml(p.name)}</option>`)).join('');
     }
 
-    function strokesForHole(roundId, player, holeIndex){
-      const hcp = Math.round(Number(player.handicap || 0) * holeCountFor(roundId) / 18);
-      const hcpIndex = roundCard(roundId).handicapIndexes[holeIndex-1];
-      const holeCount = holeCountFor(roundId);
-      let strokes = Math.floor(hcp / holeCount);
-      if((hcp % holeCount) >= hcpIndex) strokes += 1;
-      return strokes;
+    function courseHandicap(roundId, player){
+      const c = state.courses[state.rounds[roundId]?.courseId];
+      if(!c || !Array.isArray(c.pars) || ![9,18].includes(c.pars.length) || !Number.isFinite(c.rating) || !Number.isFinite(c.slope) || c.slope<55 || c.slope>155 || c.rating<=0 || !Number.isFinite(Number(player.handicap))) return null;
+      const par=c.pars.reduce((a,b)=>a+b,0);
+      return Math.round(Number(player.handicap)*c.pars.length/18*c.slope/113+c.rating-par);
     }
+    function strokesForHole(roundId, player, holeIndex){
+      const hcp=courseHandicap(roundId,player);
+      if(hcp===null) return null;
+      const n=holeCountFor(roundId), si=roundCard(roundId).handicapIndexes[holeIndex-1];
+      const base=Math.floor(Math.abs(hcp)/n), rem=Math.abs(hcp)%n;
+      return hcp>=0 ? base+Number(si<=rem) : -(base+Number(si>n-rem));
+    }
+    async function editRating(id){
+      if(window.currentRole!=='admin') return;
+      const c=state.courses[id];
+      const tee=prompt('Tee box',c.tee||tripCourses[id]?.tee||''); if(tee===null) return;
+      const rating=prompt('Official course rating for '+c.pars.length+' holes',c.rating??''); if(rating===null) return;
+      const slope=prompt('Official slope rating',c.slope??''); if(slope===null) return;
+      if(!tee.trim()||!rating.trim()||!slope.trim()||!Number.isFinite(Number(rating))||Number(rating)<=0||!Number.isInteger(Number(slope))||Number(slope)<55||Number(slope)>155) return alert('Enter valid tee, rating and slope.');
+      try { await patch('courses/'+id,{tee:tee.trim(),rating:Number(rating),slope:Number(slope)}); } catch(e){alert(e.message);}
+    }
+    window.editRating=editRating;
+
     function getScore(roundId, playerId, hole){ return Number((((state.scores||{})[roundId]||{})[playerId]||{})[`h${hole}`] || 0); }
     function setScore(roundId, playerId, hole, value){
       if(value === '') return del(scorePath(roundId, playerId, hole));
@@ -611,9 +630,9 @@
       let gross=0, net=0, holes=0;
       for(let h=1; h<=holeCountFor(roundId); h++){
         const s = getScore(roundId, player.id, h);
-        if(s>0){ gross += s; net += s - strokesForHole(roundId,player,h); holes++; }
+        if(s>0){ gross += s; net += s - (strokesForHole(roundId,player,h) ?? 0); holes++; }
       }
-      return {gross, net, holes};
+      return {gross, net:courseHandicap(roundId,player)===null?null:net, holes};
     }
 
     function renderScorecard(){
@@ -628,9 +647,9 @@
         const cells = Array.from({length:holeCountFor(roundId)},(_,i)=>{
           const h=i+1, val=getScore(roundId,p.id,h) || '';
           const stroke = strokesForHole(roundId,p,h);
-          return `<td><input class="score-input" type="number" min="1" max="15" value="${val}" onchange="setScore('${roundId}','${p.id}',${h},this.value)"><div class="mini">${stroke ? 'net -'+stroke : '&nbsp;'}</div></td>`;
+          return `<td><input class="score-input" type="number" min="1" max="15" value="${val}" onchange="setScore('${roundId}','${p.id}',${h},this.value)"><div class="mini">${stroke===null?'Rating pending':stroke>0?'net −'+stroke:stroke<0?'net +'+Math.abs(stroke):'&nbsp;'}</div></td>`;
         }).join('');
-        return `<tr><td><b>${escapeHtml(p.name)}</b><br><span class="pill ${p.team}">${p.team==='blue'?'Blue':'Red'}</span> <span class="mini">HCP ${p.handicap}</span></td>${cells}<td class="gross">${totals.gross || '-'}</td><td class="net">${totals.net || '-'}</td><td>${totals.holes}/${holeCountFor(roundId)}</td></tr>`;
+        return `<tr><td><b>${escapeHtml(p.name)}</b><br><span class="pill ${p.team}">${p.team==='blue'?'Blue':'Red'}</span> <span class="mini">HI ${p.handicap} • CH ${courseHandicap(roundId,p)??"Pending"}</span></td>${cells}<td class="gross">${totals.gross || '-'}</td><td class="net">${totals.net || '-'}</td><td>${totals.holes}/${holeCountFor(roundId)}</td></tr>`;
       }).join('');
       $('scorecard').innerHTML = `<h3>${escapeHtml(round.name)} — ${escapeHtml(round.courseName || '')}</h3><div class="scorecard-wrap"><table><thead><tr><th>Player</th>${header}<th>Gross</th><th>Net</th><th>Thru</th></tr></thead><tbody>${rows}</tbody></table></div>`;
     }
@@ -645,11 +664,11 @@
       const teamTotals = calculateTeamCup();
       const overall = playersArray().map(p => {
         let gross=0, net=0, holes=0;
-        rounds.forEach(r => { const t=playerTotals(r.id,p); gross+=t.gross; net+=t.net; holes+=t.holes; });
+        rounds.forEach(r => { const t=playerTotals(r.id,p); if(t.net===null) return; gross+=t.gross; net+=t.net; holes+=t.holes; });
         return {...p,gross,net,holes};
       }).filter(p=>p.holes>0).sort((a,b)=>a.net-b.net);
       const overallHtml = leaderboardTable(overall, 'Overall Net Leaderboard');
-      const roundHtml = rounds.map(r => leaderboardTable(roundLeaderboard(r.id).filter(p=>p.holes>0), `${escapeHtml(r.name)} Leaderboard`)).join('');
+      const roundHtml = rounds.map(r => leaderboardTable(roundLeaderboard(r.id).filter(p=>p.holes>0 && p.net!==null), `${escapeHtml(r.name)} Leaderboard`)).join('');
       $('leaderboards').innerHTML = `<div class="grid two"><div class="stat-card"><div class="stat-value">${teamTotals.blue}</div><div class="stat-label">Blue Team Points</div></div><div class="stat-card red"><div class="stat-value">${teamTotals.red}</div><div class="stat-label">Red Team Points</div></div></div><br>${overallHtml}${roundHtml}`;
     }
 
@@ -669,6 +688,7 @@
 
     function calculateSkins(roundId){
       const players = playersArray();
+      if(players.some(p=>courseHandicap(roundId,p)===null)) return Array.from({length:holeCountFor(roundId)},(_,i)=>({hole:i+1,winner:null,winningScore:null,status:"Rating pending"}));
       return Array.from({length:holeCountFor(roundId)},(_,i)=>{
         const h=i+1;
         const scored = players.map(p => { const gross=getScore(roundId,p.id,h); return gross ? {player:p, net:gross-strokesForHole(roundId,p,h)} : null; }).filter(Boolean);
@@ -683,6 +703,7 @@
     function calculateTeamCup(){
       let blue = 0, red = 0;
       roundsArray().forEach(r => {
+        if(playersArray().some(p=>courseHandicap(r.id,p)===null)) return;
         const blueNet = playersArray().filter(p=>p.team==='blue').reduce((sum,p)=>sum+playerTotals(r.id,p).net,0);
         const redNet = playersArray().filter(p=>p.team==='red').reduce((sum,p)=>sum+playerTotals(r.id,p).net,0);
         const blueHoles = playersArray().filter(p=>p.team==='blue').reduce((sum,p)=>sum+playerTotals(r.id,p).holes,0);
@@ -701,7 +722,7 @@
     function renderCurrentMatches(){
       const rounds = roundsArray();
       const lines = rounds.map(r => {
-        const leaders = roundLeaderboard(r.id).filter(p=>p.holes>0).slice(0,3);
+        const leaders = roundLeaderboard(r.id).filter(p=>p.holes>0 && p.net!==null).slice(0,3);
         if(!leaders.length) return '';
         return `<div class="card"><div class="leader">${escapeHtml(r.name)}</div>${leaders.map((p,i)=>`<div>${i+1}. <b>${escapeHtml(p.name)}</b> <span class="pill ${p.team}">${p.team}</span> Net ${p.net}, Thru ${p.holes}</div>`).join('')}</div>`;
       }).filter(Boolean);
