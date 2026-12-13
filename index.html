@@ -86,6 +86,7 @@
         <button class="tab-button active" data-tab="home">🏠 Home</button>
         <button class="tab-button" data-tab="itinerary">📅 Itinerary</button>
         <button class="tab-button" data-tab="teams">👥 Teams</button>
+        <button class="tab-button" data-tab="matchups">⚔ Matchups</button>
         <button class="tab-button" data-tab="scoring">⛳ Live Scoring</button>
         <button class="tab-button" data-tab="leaderboard">🏆 Leaderboard</button>
         <button class="tab-button" data-tab="sidegames">💵 Skins</button>
@@ -150,17 +151,18 @@
           <div class="input-row">
             <div><label>Player Name</label><input id="playerName" placeholder="Name"></div>
             <div><label>Handicap Index (negative for plus)</label><input id="playerHandicap" type="number" step="0.1" max="54" placeholder="12.4"></div>
-            <div><label>Team</label><select id="playerTeam"><option value="undrafted">Undrafted</option><option value="blue">Blue Team</option><option value="red">Red Team</option></select></div>
+            <div><label>Team</label><select id="playerTeam"><option value="undrafted">Undrafted</option><option value="blue">Team Welna</option><option value="red">Team Werler</option></select></div>
             <button data-admin onclick="addPlayer()">Add Player</button>
           </div>
           <div class="card" style="margin-bottom:16px"><h3>Available Golfers</h3><div id="undraftedList"></div></div>
           <div class="grid two">
-            <div class="team-box"><h3>🔵 Blue Team</h3><div id="blueTeamList"></div></div>
-            <div class="team-box red"><h3>🔴 Red Team</h3><div id="redTeamList"></div></div>
+            <div class="team-box"><h3 id="blueTitle">Team Welna</h3><div id="blueTeamList"></div></div>
+            <div class="team-box red"><h3 id="redTitle">Team Werler</h3><div id="redTeamList"></div></div>
           </div>
         </div>
       </section>
 
+      <section id="matchups" class="tab-content"><h2>Tournament Matchups</h2><div id="matchSetup"></div><div id="matchBoard"></div></section>
       <section id="scoring" class="tab-content">
         <div class="section">
           <h2>Live Scoring</h2>
@@ -470,6 +472,7 @@
       document.querySelectorAll('.tab-button').forEach(b => b.classList.remove('active'));
       $(tabName).classList.add('active');
       if(btn) btn.classList.add('active');
+      if(tabName === 'matchups') renderMatchups();
       if(tabName === 'scoring') renderScorecard();
       if(tabName === 'leaderboard') renderLeaderboards();
       if(tabName === 'sidegames') renderSkinsBoard();
@@ -508,7 +511,7 @@
 
     function renderAll(){
       renderTrip(); renderStats(); renderTeams(); renderCourses(); renderRounds(); renderSelects();
-      renderScorecard(); renderLeaderboards(); renderSkinsBoard(); renderExpenses(); renderComments(); renderCurrentMatches(); applyRole();
+      renderScorecard(); renderLeaderboards(); renderSkinsBoard(); renderExpenses(); renderComments(); renderCurrentMatches(); renderMatchups(); applyRole();
     }
 
     function write(path, data){ return set(ref(db, path), data); }
@@ -531,7 +534,7 @@
       document.title = ($('tripName').value || 'Nisswa Classic') + ' - Tournament Central';
     }
 
-    function draftEditable(){ return window.currentRole==='admin' && !state.trip.draftLocked; }
+    function draftEditable(){ return window.currentRole==='admin' && !state.trip.draftLocked && !roundsArray().some(r=>r.lineupLocked); }
     let draftBusy=false;
     async function draftAction(action){
       if(draftBusy) return;
@@ -560,6 +563,7 @@
     function toggleDraftLock(){
       if(window.currentRole!=='admin') return;
       const locked=!!state.trip.draftLocked;
+      if(locked && roundsArray().some(r=>r.lineupLocked)) return alert('Unlock all lineups first.');
       if(!locked && (playersArray().length!==16 || ['blue','red'].some(t=>playersArray().filter(p=>p.team===t).length!==8))) return alert('Draft eight golfers to each team before locking.');
       if(confirm(locked?'Unlock the draft?':'Finalize and lock both teams?')) draftAction(()=>patch('trip',{draftLocked:!locked}));
     }
@@ -568,10 +572,11 @@
       const all=playersArray().sort((a,b)=>a.name.localeCompare(b.name));
       const blue=all.filter(p=>p.team==='blue'), red=all.filter(p=>p.team==='red'), available=all.filter(p=>p.team==='undrafted');
       const locked=!!state.trip.draftLocked;
+      $('blueTitle').textContent='🔵 '+teamName('blue'); $('redTitle').textContent='🔴 '+teamName('red'); $('playerTeam').options[1].textContent=teamName('blue'); $('playerTeam').options[2].textContent=teamName('red');
       $('draftStatus').innerHTML=`<b>${locked?'🔒 Draft locked':'Draft open'}</b> • ${all.length}/16 golfers • ${available.length} undrafted <button data-admin class="secondary" onclick="toggleDraftLock()">${locked?'Unlock draft':'Lock draft'}</button>`;
       ['playerName','playerHandicap','playerTeam'].forEach(id=>$(id).disabled=!draftEditable());
       const addButton=document.querySelector('#teams button[onclick="addPlayer()"]'); addButton.disabled=!draftEditable();
-      const item=p=>`<div class="player-item" style="flex-wrap:wrap"><div><b>${escapeHtml(p.name)}</b><br><span class="mini">Handicap Index: ${Number(p.handicap)<0?'+'+Math.abs(Number(p.handicap)).toFixed(1):Number(p.handicap).toFixed(1)}</span></div>${draftEditable()?`<div style="display:flex;gap:6px;flex-wrap:wrap">${p.team!=='blue'?`<button data-admin onclick="movePlayer('${p.id}','blue')" ${blue.length>=8?'disabled':''}>${p.team==='undrafted'?'Draft':'Move to'} Blue</button>`:''}${p.team!=='red'?`<button data-admin style="background:#dc3545" onclick="movePlayer('${p.id}','red')" ${red.length>=8?'disabled':''}>${p.team==='undrafted'?'Draft':'Move to'} Red</button>`:''}${p.team!=='undrafted'?`<button data-admin class="secondary" onclick="movePlayer('${p.id}','undrafted')">Undraft</button>`:''}<button data-admin class="delete" onclick="removePlayer('${p.id}')">Delete</button></div>`:''}</div>`;
+      const item=p=>`<div class="player-item" style="flex-wrap:wrap"><div><b>${escapeHtml(p.name)}</b><br><span class="mini">Handicap Index: ${Number(p.handicap)<0?'+'+Math.abs(Number(p.handicap)).toFixed(1):Number(p.handicap).toFixed(1)}</span></div>${draftEditable()?`<div style="display:flex;gap:6px;flex-wrap:wrap">${p.team!=='blue'?`<button data-admin onclick="movePlayer('${p.id}','blue')" ${blue.length>=8?'disabled':''}>${p.team==='undrafted'?'Draft':'Move to'} ${escapeHtml(teamName('blue'))}</button>`:''}${p.team!=='red'?`<button data-admin style="background:#dc3545" onclick="movePlayer('${p.id}','red')" ${red.length>=8?'disabled':''}>${p.team==='undrafted'?'Draft':'Move to'} ${escapeHtml(teamName('red'))}</button>`:''}${p.team!=='undrafted'?`<button data-admin class="secondary" onclick="movePlayer('${p.id}','undrafted')">Undraft</button>`:''}<button data-admin class="delete" onclick="removePlayer('${p.id}')">Delete</button></div>`:''}</div>`;
       const teamHtml=ps=>{ const total=ps.reduce((sum,p)=>sum+Number(p.handicap||0),0); return `<p class="mini" style="margin-bottom:12px">${ps.length}/8 golfers • Total HI: ${total.toFixed(1)} • Average HI: ${ps.length?(total/ps.length).toFixed(1):'—'}</p>`+(ps.length?ps.map(item).join(''):'<div class="empty">No golfers drafted yet.</div>'); };
       $('blueTeamList').innerHTML=teamHtml(blue); $('redTeamList').innerHTML=teamHtml(red);
       $('undraftedList').innerHTML=available.length?available.map(item).join(''):'<div class="empty">No undrafted golfers.</div>';
@@ -594,12 +599,12 @@
       if(!name || !date || !time) return alert('Fill in course, date, and tee time.');
       add('courses', {name,date,time, pars: defaultPars, handicapIndexes: defaultHcp}).then(()=>{ $('courseName').value=''; $('courseDate').value=''; $('courseTime').value=''; });
     }
-    function removeCourse(id){ if(confirm('Delete this course?')) del(`courses/${id}`); }
+    function removeCourse(id){ if(roundsArray().some(r=>r.courseId===id)) return alert('Course is used by a round.'); if(confirm('Delete this course?')) del(`courses/${id}`); }
     window.addCourse=addCourse; window.removeCourse=removeCourse;
 
     function renderCourses(){
       const courses = Object.entries(state.courses || {}).sort(([a],[b]) => (Object.keys(tripCourses).indexOf(a)+1)-(Object.keys(tripCourses).indexOf(b)+1));
-      $('coursesList').innerHTML = courses.length ? courses.map(([id,c]) => `<div class="course-item"><div><b>${escapeHtml(c.name)}</b><br><span class="mini">📅 ${escapeHtml(c.date)} • ⏰ ${escapeHtml(c.time)} • ${c.pars?.length || 18} holes • Par ${c.pars?.reduce((a,b)=>a+b,0) || 72} • ${escapeHtml(c.tee||tripCourses[id]?.tee||"Tee not set")} • ${c.rating!=null&&c.slope!=null?`${c.rating} / ${c.slope}`:"Rating pending"}</span></div><button data-admin onclick="editRating('${id}')">Edit Rating</button><button class="delete" data-admin onclick="removeCourse('${id}')">Delete</button></div>`).join('') : '<div class="empty">No courses scheduled yet.</div>';
+      $('coursesList').innerHTML = courses.length ? courses.map(([id,c]) => `<div class="course-item"><div><b>${escapeHtml(c.name)}</b><br><span class="mini">📅 ${escapeHtml(c.date)} • ⏰ ${escapeHtml(c.time)} • ${c.pars?.length || 18} holes • Par ${c.pars?.reduce((a,b)=>a+b,0) || 72} • ${escapeHtml(c.tee||tripCourses[id]?.tee||"Tee not set")} • ${c.rating!=null&&c.slope!=null?`${c.rating} / ${c.slope}`:"Rating pending"}${c.provisionalIndexes?" • Provisional stroke indexes":""}</span></div><button data-admin onclick="editRating('${id}')">Edit Rating</button><button class="delete" data-admin onclick="removeCourse('${id}')">Delete</button></div>`).join('') : '<div class="empty">No courses scheduled yet.</div>';
     }
 
     function addRound(){
@@ -608,7 +613,7 @@
       const course = state.courses[courseId];
       add('rounds', { name, courseId, courseName: course.name, format:$('roundFormat').value, hasSkins:$('roundSkins').value==='true', createdAt: Date.now() }).then(()=>{ $('roundName').value=''; $('roundCourse').value=''; });
     }
-    function removeRound(id){ if(confirm('Delete round and scores for this round?')) { del(`rounds/${id}`); del(`scores/${id}`); } }
+    function removeRound(id){ if(state.rounds[id]?.lineupLocked) return alert('Unlock the lineup first.'); if(confirm('Delete round and scores for this round?')) { del(`rounds/${id}`); del(`scores/${id}`); } }
     window.addRound=addRound; window.removeRound=removeRound;
 
     function renderRounds(){
@@ -674,6 +679,7 @@
       if(!roundId){ $('scorecard').innerHTML = '<div class="empty">Select a round to enter live scores.</div>'; return; }
       if(players.length===0){ $('scorecard').innerHTML = '<div class="empty">Add players before scoring.</div>'; return; }
       const round = state.rounds[roundId];
+      if(round.competition){ $('scorecard').innerHTML='<div class="empty">Competition score entry will be enabled in the match scoring update.</div>'; return; }
       const header = Array.from({length:holeCountFor(roundId)},(_,i)=>`<th>${i+1}<br><span class="mini">Par ${roundCard(roundId).pars[i]} • HCP ${roundCard(roundId).handicapIndexes[i]}</span></th>`).join('');
       const rows = players.map(p => {
         const totals = playerTotals(roundId,p);
@@ -682,7 +688,7 @@
           const stroke = strokesForHole(roundId,p,h);
           return `<td><input class="score-input" type="number" min="1" max="15" value="${val}" onchange="setScore('${roundId}','${p.id}',${h},this.value)"><div class="mini">${stroke===null?'Rating pending':stroke>0?'net −'+stroke:stroke<0?'net +'+Math.abs(stroke):'&nbsp;'}</div></td>`;
         }).join('');
-        return `<tr><td><b>${escapeHtml(p.name)}</b><br><span class="pill ${p.team}">${p.team==='blue'?'Blue':p.team==='red'?'Red':'Undrafted'}</span> <span class="mini">HI ${p.handicap} • CH ${courseHandicap(roundId,p)??"Pending"}</span></td>${cells}<td class="gross">${totals.gross || '-'}</td><td class="net">${totals.net || '-'}</td><td>${totals.holes}/${holeCountFor(roundId)}</td></tr>`;
+        return `<tr><td><b>${escapeHtml(p.name)}</b><br><span class="pill ${p.team}">${escapeHtml(teamName(p.team))}</span> <span class="mini">HI ${p.handicap} • CH ${courseHandicap(roundId,p)??"Pending"}</span></td>${cells}<td class="gross">${totals.gross || '-'}</td><td class="net">${totals.net || '-'}</td><td>${totals.holes}/${holeCountFor(roundId)}</td></tr>`;
       }).join('');
       $('scorecard').innerHTML = `<h3>${escapeHtml(round.name)} — ${escapeHtml(round.courseName || '')}</h3><div class="scorecard-wrap"><table><thead><tr><th>Player</th>${header}<th>Gross</th><th>Net</th><th>Thru</th></tr></thead><tbody>${rows}</tbody></table></div>`;
     }
@@ -702,16 +708,16 @@
       }).filter(p=>p.holes>0).sort((a,b)=>a.net-b.net);
       const overallHtml = leaderboardTable(overall, 'Overall Net Leaderboard');
       const roundHtml = rounds.map(r => leaderboardTable(roundLeaderboard(r.id).filter(p=>p.holes>0 && p.net!==null), `${escapeHtml(r.name)} Leaderboard`)).join('');
-      $('leaderboards').innerHTML = `<div class="grid two"><div class="stat-card"><div class="stat-value">${teamTotals.blue}</div><div class="stat-label">Blue Team Points</div></div><div class="stat-card red"><div class="stat-value">${teamTotals.red}</div><div class="stat-label">Red Team Points</div></div></div><br>${overallHtml}${roundHtml}`;
+      $('leaderboards').innerHTML = `<div class="grid two"><div class="stat-card"><div class="stat-value">${teamTotals.blue}</div><div class="stat-label">${escapeHtml(teamName('blue'))} Points</div></div><div class="stat-card red"><div class="stat-value">${teamTotals.red}</div><div class="stat-label">${escapeHtml(teamName('red'))} Points</div></div></div><br>${overallHtml}${roundHtml}`;
     }
 
     function leaderboardTable(rows, title){
       if(!rows.length) return `<h3>${title}</h3><div class="empty">No scores yet.</div>`;
-      return `<h3>${title}</h3><div class="scorecard-wrap"><table><thead><tr><th>Player</th><th>Team</th><th>Gross</th><th>Net</th><th>Thru</th></tr></thead><tbody>${rows.map((p,i)=>`<tr><td>${i===0?'🏆 ':''}${escapeHtml(p.name)}</td><td><span class="pill ${p.team}">${p.team}</span></td><td>${p.gross}</td><td class="net">${p.net}</td><td>${p.holes}</td></tr>`).join('')}</tbody></table></div>`;
+      return `<h3>${title}</h3><div class="scorecard-wrap"><table><thead><tr><th>Player</th><th>Team</th><th>Gross</th><th>Net</th><th>Thru</th></tr></thead><tbody>${rows.map((p,i)=>`<tr><td>${i===0?'🏆 ':''}${escapeHtml(p.name)}</td><td><span class="pill ${p.team}">${escapeHtml(teamName(p.team))}</span></td><td>${p.gross}</td><td class="net">${p.net}</td><td>${p.holes}</td></tr>`).join('')}</tbody></table></div>`;
     }
 
     function renderSkinsBoard(){
-      const rounds = roundsArray().filter(r=>r.hasSkins);
+      const rounds = roundsArray().filter(r=>r.hasSkins && !r.competition);
       if(!rounds.length){ $('skinsBoard').innerHTML='<div class="empty">No skins rounds yet.</div>'; return; }
       $('skinsBoard').innerHTML = rounds.map(r => {
         const skins = calculateSkins(r.id);
@@ -736,6 +742,7 @@
     function calculateTeamCup(){
       let blue = 0, red = 0;
       roundsArray().forEach(r => {
+        if(r.competition) return;
         if(playersArray().some(p=>courseHandicap(r.id,p)===null)) return;
         const blueNet = playersArray().filter(p=>p.team==='blue').reduce((sum,p)=>sum+playerTotals(r.id,p).net,0);
         const redNet = playersArray().filter(p=>p.team==='red').reduce((sum,p)=>sum+playerTotals(r.id,p).net,0);
@@ -749,7 +756,7 @@
     function renderStats(){
       const cup=calculateTeamCup();
       const p=playersArray(); const rounds=roundsArray();
-      $('homeStats').innerHTML = `<div class="stat-card"><div class="stat-value">${cup.blue}</div><div class="stat-label">Blue Points</div></div><div class="stat-card red"><div class="stat-value">${cup.red}</div><div class="stat-label">Red Points</div></div><div class="stat-card"><div class="stat-value">${p.length}</div><div class="stat-label">Players</div></div><div class="stat-card"><div class="stat-value">${rounds.length}</div><div class="stat-label">Rounds</div></div>`;
+      $('homeStats').innerHTML = `<div class="stat-card"><div class="stat-value">${cup.blue}</div><div class="stat-label">${escapeHtml(teamName('blue'))} Points</div></div><div class="stat-card red"><div class="stat-value">${cup.red}</div><div class="stat-label">${escapeHtml(teamName('red'))} Points</div></div><div class="stat-card"><div class="stat-value">${p.length}</div><div class="stat-label">Players</div></div><div class="stat-card"><div class="stat-value">${rounds.length}</div><div class="stat-label">Rounds</div></div>`;
     }
 
     function renderCurrentMatches(){
@@ -757,7 +764,7 @@
       const lines = rounds.map(r => {
         const leaders = roundLeaderboard(r.id).filter(p=>p.holes>0 && p.net!==null).slice(0,3);
         if(!leaders.length) return '';
-        return `<div class="card"><div class="leader">${escapeHtml(r.name)}</div>${leaders.map((p,i)=>`<div>${i+1}. <b>${escapeHtml(p.name)}</b> <span class="pill ${p.team}">${p.team}</span> Net ${p.net}, Thru ${p.holes}</div>`).join('')}</div>`;
+        return `<div class="card"><div class="leader">${escapeHtml(r.name)}</div>${leaders.map((p,i)=>`<div>${i+1}. <b>${escapeHtml(p.name)}</b> <span class="pill ${p.team}">${escapeHtml(teamName(p.team))}</span> Net ${p.net}, Thru ${p.holes}</div>`).join('')}</div>`;
       }).filter(Boolean);
       $('currentMatches').innerHTML = lines.length ? `<div class="grid three">${lines.join('')}</div>` : '<div class="empty">No live scores entered yet.</div>';
     }
@@ -808,6 +815,38 @@
       if(confirm('Delete all tournament data?')) ['trip','notes','teams','courses','rounds','scores','expenses','comments'].forEach(path=>del(path));
     }
     window.clearAllData=clearAllData;
+
+
+    function teamName(t){return t==='blue'?(state.trip.blueName||'Team Welna'):t==='red'?(state.trip.redName||'Team Werler'):'Undrafted';}
+    const sessionDefs=[['2027-bestball','Friday AM — Best Ball','2027-deacons-am','bestball',true],['2027-combined','Friday PM — Combined Score','2027-deacons-pm','combined',true],['2027-scramble','Saturday AM — Scramble','2027-woods','scramble',false],['2027-singles','Saturday PM — Singles','2027-marsh-lakes','singles',true]];
+    let selectedSession=sessionDefs[0][0], matchBusy=false;
+    async function matchAction(fn){if(window.currentRole!=='admin'||matchBusy)return;matchBusy=true;try{await fn();}catch(e){alert('Update failed: '+e.message);}finally{matchBusy=false;renderMatchups();applyRole();}}
+    function editTeamNames(){matchAction(async()=>{const blueName=prompt('Blue team name',teamName('blue'));if(!blueName?.trim())return;const redName=prompt('Red team name',teamName('red'));if(!redName?.trim())return;await patch('trip',{blueName:blueName.trim(),redName:redName.trim()});});}
+    function setupSessions(){matchAction(async()=>{
+      if(!['2027-deacons-am','2027-deacons-pm','2027-woods','2027-marsh','2027-lakes'].every(id=>state.courses[id]))return alert('Load the five trip scorecards first.');
+      const a=state.courses['2027-marsh'],b=state.courses['2027-lakes'];
+      if(!state.courses['2027-marsh-lakes'])await write('courses/2027-marsh-lakes',{name:'The Pines — Marsh / Lakes',date:a.date,time:a.time,tee:'Blue',pars:[...a.pars,...b.pars],handicapIndexes:[...a.handicapIndexes.map(x=>2*x-1),...b.handicapIndexes.map(x=>2*x)],provisionalIndexes:true});
+      const changes={};sessionDefs.forEach(([id,name,courseId,format,hasSkins],i)=>{if(!state.rounds[id])changes[id]={name,courseId,courseName:state.courses[courseId]?.name||'The Pines — Marsh / Lakes',format,hasSkins,competition:true,createdAt:Date.now()+i};});
+      if(Object.keys(changes).length)await patch('rounds',changes);
+    });}
+    function lineup(r){const size=r.format==='singles'?1:2;return Array.from({length:8/size},(_,i)=>({blue:Array.from({length:size},(_,j)=>r.lineup?.[i]?.blue?.[j]||''),red:Array.from({length:size},(_,j)=>r.lineup?.[i]?.red?.[j]||'')}));}
+    function validLineup(r){const rows=lineup(r);return ['blue','red'].every(t=>{const ids=rows.flatMap(m=>m[t]);return ids.length===8&&new Set(ids).size===8&&ids.every(id=>state.teams[id]?.team===t);});}
+    function selectSession(id){selectedSession=id;renderMatchups();applyRole();}
+    function setSlot(i,t,j,id){matchAction(async()=>{const r=state.rounds[selectedSession];if(!r||r.lineupLocked||!state.trip.draftLocked)return;const rows=lineup(r);if(id&&state.teams[id]?.team!==t)return;if(id&&rows.some((m,k)=>m[t].some((v,l)=>v===id&&(k!==i||l!==j))))return alert('Golfer already assigned. Clear their previous slot first.');rows[i][t][j]=id;await patch('rounds/'+selectedSession,{lineup:rows});});}
+    function lockLineup(){matchAction(async()=>{const r=state.rounds[selectedSession];if(!r)return;if(!r.lineupLocked&&(!state.trip.draftLocked||!validLineup(r)))return alert('Lock the draft and assign every golfer exactly once.');if(confirm(r.lineupLocked?'Unlock lineup?':'Finalize lineup?'))await patch('rounds/'+selectedSession,{lineupLocked:!r.lineupLocked});});}
+    function shuffled(a){a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
+    function generateLineup(method){matchAction(async()=>{const r=state.rounds[selectedSession];if(!r||r.lineupLocked||!state.trip.draftLocked)return;const size=r.format==='singles'?1:2, all=playersArray(), blue=all.filter(p=>p.team==='blue'),red=all.filter(p=>p.team==='red');if(blue.length!==8||red.length!==8)return alert('Eight golfers per team required.');
+      const ch=p=>courseHandicap(selectedSession,p)??Number(p.handicap)*(size===2&&r.format==='scramble'?0.5:1);
+      const strength=ps=>{const h=ps.map(ch).sort((a,b)=>a-b);return r.format==='scramble'?.35*h[0]+.15*h[1]:r.format==='bestball'?.9*h[0]:h.reduce((a,b)=>a+b,0);};
+      const history=sessionDefs.slice(0,sessionDefs.findIndex(d=>d[0]===selectedSession)).flatMap(d=>state.rounds[d[0]]?lineup(state.rounds[d[0]]):[]);
+      const repeats=(a,b,same)=>history.reduce((n,m)=>n+Number(same?['blue','red'].some(t=>m[t].includes(a)&&m[t].includes(b)):(m.blue.includes(a)&&m.red.includes(b))||(m.red.includes(a)&&m.blue.includes(b))),0);
+      let best=null,cost=Infinity;for(let k=0;k<(method==='random'?1:4000);k++){const x=shuffled(blue),y=shuffled(red),rows=[];let c=0;for(let i=0;i<8;i+=size){const a=x.slice(i,i+size),b=y.slice(i,i+size);rows.push({blue:a.map(p=>p.id),red:b.map(p=>p.id)});c+=Math.abs(strength(a)-strength(b));if(method==='rotational'){if(size===2)c+=100*(repeats(a[0].id,a[1].id,true)+repeats(b[0].id,b[1].id,true));for(const p of a)for(const q of b)c+=100*repeats(p.id,q.id,false);}}if(c<cost){cost=c;best=rows;}}
+      if(confirm('Replace this session lineup?'))await patch('rounds/'+selectedSession,{lineup:best,pairingMethod:method});});}
+    function renderMatchups(){const r=state.rounds[selectedSession], admin=window.currentRole==='admin', editable=admin&&state.trip.draftLocked&&r&&!r.lineupLocked;
+      $('matchSetup').innerHTML=`<div class="input-row"><button data-admin onclick="setupSessions()">Create 2027 Sessions</button><button data-admin class="secondary" onclick="editTeamNames()">Edit Team Names</button><div><label>Session</label><select onchange="selectSession(this.value)">${sessionDefs.map(d=>`<option value="${d[0]}" ${d[0]===selectedSession?'selected':''}>${escapeHtml(d[1])}</option>`).join('')}</select></div></div>`;
+      if(!r){$('matchBoard').innerHTML='<div class="empty">Create tournament sessions to begin.</div>';return;}
+      const rows=lineup(r);$('matchBoard').innerHTML=`<div class="card"><b>${escapeHtml(r.name)}</b> • ${holeCountFor(selectedSession)} holes • ${rows.length} points • ${r.lineupLocked?'Locked':'Open'}<p class="mini">${!state.trip.draftLocked?'Lock the team draft before assigning matchups.':'Balanced and rotational methods use course handicaps when available, otherwise Handicap Index estimates.'}</p>${editable?'<div class="input-row"><button onclick="generateLineup(\'balanced\')">Balanced</button><button onclick="generateLineup(\'random\')">Random</button><button onclick="generateLineup(\'rotational\')">Rotational</button></div>':''}<button data-admin onclick="lockLineup()">${r.lineupLocked?'Unlock lineup':'Lock lineup'}</button></div>`+rows.map((m,i)=>`<div class="card" style="margin-top:12px"><h3>Match ${i+1}</h3><div class="grid two">${['blue','red'].map(t=>`<div class="team-box ${t==='red'?'red':''}"><b>${escapeHtml(teamName(t))}</b>${m[t].map((id,j)=>editable?`<select style="margin-top:8px" onchange="setSlot(${i},'${t}',${j},this.value)"><option value="">Select golfer</option>${playersArray().filter(p=>p.team===t).map(p=>`<option value="${p.id}" ${p.id===id?'selected':''} ${p.id!==id&&rows.some(x=>x[t].includes(p.id))?'disabled':''}>${escapeHtml(p.name)} (${p.handicap})</option>`).join('')}</select>`:`<p>${escapeHtml(state.teams[id]?.name||'Unassigned')}</p>`).join('')}</div>`).join('')}</div></div>`).join('');}
+    Object.assign(window,{editTeamNames,setupSessions,selectSession,setSlot,lockLineup,generateLineup});
 
     function escapeHtml(value){
       return String(value ?? '').replace(/[&<>'"]/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[ch]));
