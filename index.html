@@ -69,6 +69,8 @@
     @media (max-width: 900px) { .grid.two,.grid.three,.grid.four { grid-template-columns:1fr; } body { padding:8px; } .content { padding:14px; } .sync { position: static; margin-bottom:8px; display:inline-block; } }
   .mobile-card{max-width:560px;margin:auto;display:grid;gap:12px}.mobile-player{display:grid;grid-template-columns:minmax(0,1fr) 48px 36px 48px;align-items:center;gap:6px;padding:12px 0}.mobile-player button,.hole-nav button{min-height:48px;font-size:22px}.mobile-player strong{text-align:center;font-size:24px}.hole-nav{display:flex;justify-content:space-between;align-items:center;text-align:center}.hole-nav h3{margin:0}.mobile-save{min-height:52px;font-size:18px}.hole-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:5px}.hole-grid button{padding:10px 4px}.mobile-card .team-box{padding:12px}.tabs{gap:4px}.tab-button{white-space:normal}@media(max-width:480px){.tab-button{padding:9px}.mobile-player{grid-template-columns:minmax(0,1fr) 44px 30px 44px}.mobile-player button{padding:6px}}
 .singles-match{border:1px solid #cad2dc;border-radius:12px;overflow:hidden}.singles-match .card{border:0;border-radius:0;padding:12px}.singles-side{padding:10px 12px;border-left:4px solid #234f8f;background:#edf3fc}.singles-side.red{border-left-color:#dc3545;background:#fceef0}.singles-side .mobile-player{padding:6px 0}.singles-side>b{font-size:.85rem;color:#234f8f}.singles-side.red>b{color:#b02a37}
+
+    .cup-hero{background:linear-gradient(145deg,#145522,#0d381b);color:white;border-radius:16px;padding:24px 16px;text-align:center;box-shadow:0 5px 18px #0002}.cup-kicker{font-size:.8rem;letter-spacing:.15em;font-weight:800}.cup-score{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:8px;margin:18px 0}.cup-score strong{display:block;font-size:clamp(2.5rem,8vw,5rem);line-height:1.1}.cup-blue{color:#234f8f}.cup-red{color:#b02a37}.cup-hero .cup-blue{color:#c5ddff}.cup-hero .cup-red{color:#ffc9ce}.cup-track{display:flex;height:13px;border-radius:20px;overflow:hidden;background:#d9e1dc;margin:14px 0 8px}.cup-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}.cup-metric{background:#f1f4f7;border-radius:9px;padding:12px 5px;text-align:center;font-size:.8rem}.cup-metric b{display:block;font-size:1.5rem}.cup-projection{margin-top:14px;padding:12px;background:#ffffff18;border-radius:8px}.cup-session{border:1px solid #dce3ea;border-radius:12px;margin:12px 0;overflow:hidden}.cup-session>summary{background:#eef2f6;padding:15px;cursor:pointer;font-weight:800}.cup-session>summary small{display:block;font-weight:500;margin-top:5px}.cup-match{border-top:1px solid #e3e8ef;padding:12px}.cup-match summary{cursor:pointer;list-style:none}.cup-match summary::-webkit-details-marker{display:none}.cup-matchline{display:grid;grid-template-columns:minmax(0,1fr) minmax(65px,auto) minmax(0,1fr);gap:8px;align-items:center;margin:8px 0}.cup-matchline span{overflow-wrap:anywhere}.cup-result{font-weight:800;text-align:center;padding:8px;border-radius:7px;background:#e8edf3}.cup-result.blue{background:#234f8f;color:white}.cup-result.red{background:#b02a37;color:white}.cup-holes{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:4px;margin:12px 0}.cup-hole{text-align:center;font-size:.75rem}.cup-hole b{display:block;border-radius:5px;padding:6px 0;background:#eef2f6}.cup-hole b.blue{background:#234f8f;color:white}.cup-hole b.red{background:#b02a37;color:white}.cup-hole b.tie{background:#d5dce3}.cup-note{font-size:.8rem;margin-top:8px;opacity:.9}.cup-hero .cup-note{color:#e1eee3}
 </style>
 </head>
 <body>
@@ -99,6 +101,13 @@
 
       <section id="home" class="tab-content active">
         <div class="section">
+          <div id="homeStats"></div>
+        </div>
+        <div class="section">
+          <h2>Live Matches</h2>
+          <div id="currentMatches"></div>
+        </div>
+        <div class="section">
           <h2>Trip Overview</h2>
           <div class="grid four">
             <div class="detail-box"><label>Trip Name</label><input id="tripName" value="Nisswa Classic 2027"></div>
@@ -106,14 +115,6 @@
             <div class="detail-box"><label>Start Date</label><input type="date" id="startDate"></div>
             <div class="detail-box"><label>End Date</label><input type="date" id="endDate"></div>
           </div>
-        </div>
-        <div class="section">
-          <h2>Team Cup</h2>
-          <div class="grid four" id="homeStats"></div>
-        </div>
-        <div class="section">
-          <h2>Live Matches</h2>
-          <div id="currentMatches"></div>
         </div>
         <div class="section">
           <h2>Trip Notes</h2>
@@ -747,15 +748,12 @@
       });
     }
 
-    function calculateTeamCup(){let blue=0,red=0;for(const r of roundsArray().filter(competitionReady)){lineup(r).forEach((m,i)=>{const x=matchResult(r.id,i);if(x.done){blue+=x.lead>0?1:x.lead===0?.5:0;red+=x.lead<0?1:x.lead===0?.5:0;}});}return {blue,red};}
+    function calculateTeamCup(){const c=cupSummary(cupSessions());return {blue:c.blue,red:c.red};}
 
-    function renderStats(){
-      const cup=calculateTeamCup();
-      const p=playersArray(); const rounds=roundsArray();
-      $('homeStats').innerHTML = `<div class="stat-card"><div class="stat-value">${cup.blue}</div><div class="stat-label">${escapeHtml(teamName('blue'))} Points</div></div><div class="stat-card red"><div class="stat-value">${cup.red}</div><div class="stat-label">${escapeHtml(teamName('red'))} Points</div></div><div class="stat-card"><div class="stat-value">${p.length}</div><div class="stat-label">Players</div></div><div class="stat-card"><div class="stat-value">${rounds.length}</div><div class="stat-label">Rounds</div></div>`;
-    }
-
-    function renderCurrentMatches(){const lines=roundsArray().filter(competitionReady).flatMap(r=>lineup(r).map((m,i)=>{const x=matchResult(r.id,i);return `<div class="card"><b>${escapeHtml(r.name)} · Match ${i+1}</b><p>${escapeHtml(m.blue.map(k=>state.teams[k]?.name).join(' / '))} vs ${escapeHtml(m.red.map(k=>state.teams[k]?.name).join(' / '))}</p><b>${escapeHtml(x.label)}</b> · Thru ${x.thru}</div>`;}));$('currentMatches').innerHTML=lines.length?`<div class="grid three">${lines.join('')}</div>`:'<div class="empty">No finalized matchups yet.</div>'; }
+    function cupSessions(){return sessionDefs.map(([id,name,courseId,format])=>{const r=state.rounds[id],ready=competitionReady(r),count=format==='singles'?8:4;return {id,name:r?.name||name,count,ready,matches:ready?lineup(r).map((m,i)=>({m,i,x:matchResult(id,i)})):[]};});}
+    function cupSummary(sessions){let blue=0,red=0,pBlue=0,pRed=0,live=0,waiting=0,pending=0;for(const session of sessions){waiting+=session.count-session.matches.length;for(const {x} of session.matches){if(x.done){blue+=x.lead>0?1:x.lead===0?.5:0;red+=x.lead<0?1:x.lead===0?.5:0;}else if(x.thru){live++;pBlue+=x.lead>0?1:x.lead===0?.5:0;pRed+=x.lead<0?1:x.lead===0?.5:0;}else if(x.label==='Rating pending'){pending++;}else waiting++;}}return {blue,red,projectedBlue:blue+pBlue,projectedRed:red+pRed,live,waiting,pending,remaining:20-blue-red};}
+    function renderStats(){const c=cupSummary(cupSessions()),decided=c.blue+c.red,clinched=c.blue>=10.5?teamName('blue'):c.red>=10.5?teamName('red'):null;const status=clinched?escapeHtml(clinched)+' has clinched the Cup!':decided===20?'Cup tied 10–10': '10.5 points to win';$('homeStats').innerHTML=`<div class="cup-hero"><div class="cup-kicker">THE 2027 NISSWA CUP</div><div class="cup-score"><div class="cup-blue"><b>${escapeHtml(teamName('blue'))}</b><strong>${c.blue}</strong></div><div class="cup-note">OFFICIAL<br>POINTS</div><div class="cup-red"><b>${escapeHtml(teamName('red'))}</b><strong>${c.red}</strong></div></div><b>${status}</b><div class="cup-track" aria-label="${decided} of 20 points decided"><div style="width:${c.blue*5}%;background:#5188db"></div><div style="width:${c.remaining*5}%"></div><div style="width:${c.red*5}%;background:#e34b59"></div></div><div>${decided} of 20 points decided</div><div class="cup-projection"><b>Projected: ${c.projectedBlue} – ${c.projectedRed}</b><div class="cup-note">Official points plus current live leaders; all-square matches split. Unstarted or rating-pending matches excluded.</div></div><div class="cup-note">Test standings until course data and allowances are verified.</div></div><div class="cup-metrics"><div class="cup-metric"><b>${c.live}</b>Matches live</div><div class="cup-metric"><b>${c.waiting}</b>Not started / unlocked</div><div class="cup-metric"><b>${c.remaining}</b>Points remaining</div></div>${c.pending?`<p class="cup-note">${c.pending} matches awaiting valid course ratings or stroke indexes.</p>`:''}`;}
+    function renderCurrentMatches(){const host=$('currentMatches'),previous=new Map([...host.querySelectorAll('details')].map(e=>[e.id,e.open]));host.innerHTML=cupSessions().map((s,j)=>{const sb=s.matches.reduce((v,{x})=>v+(x.done?(x.lead>0?1:x.lead===0?.5:0):0),0),sr=s.matches.reduce((v,{x})=>v+(x.done?(x.lead<0?1:x.lead===0?.5:0):0),0);const live=s.matches.filter(({x})=>x.thru&&!x.done).length;return `<details class="cup-session" id="cup-${s.id}" ${previous.get('cup-'+s.id)??(j===0||live>0)?'open':''}><summary>${escapeHtml(s.name)}<small>${s.count} points available · ${sb} – ${sr} official · ${live} live</small></summary>${!s.ready?'<div class="empty">Awaiting finalized lineup.</div>':s.matches.map(({m,i,x})=>{const id='cup-'+s.id+'-'+i,side=x.lead>0?'blue':x.lead<0?'red':'',n=holeCountFor(s.id),label=x.label==='Rating pending'?'Pending':x.done?(x.lead?Math.abs(x.lead)+(n-x.thru?' & '+(n-x.thru):' UP'):'Halved'):x.thru?(x.lead?Math.abs(x.lead)+' UP':'A/S'):'—';return `<details class="cup-match" id="${id}" ${previous.get(id)?'open':''}><summary><div class="mini">Match ${i+1} · ${x.done?'Final':x.thru?'Thru '+x.thru:x.label==='Rating pending'?'Rating pending':'Not started'}</div><div class="cup-matchline"><span class="cup-blue"><b>${escapeHtml(m.blue.map(k=>state.teams[k]?.name).join(' / '))}</b></span><span class="cup-result ${side}">${label}</span><span class="cup-red" style="text-align:right"><b>${escapeHtml(m.red.map(k=>state.teams[k]?.name).join(' / '))}</b></span></div><div class="mini">${escapeHtml(x.thru||x.done?x.label:x.label==='Rating pending'?x.label:'Not started')} · Tap for hole history ▾</div></summary><div class="cup-holes">${Array.from({length:n},(_,h)=>{const w=x.results[h],cl=w===1?'blue':w===-1?'red':w===0?'tie':'';return `<div class="cup-hole">${h+1}<b class="${cl}" title="${escapeHtml(w===1?teamName('blue'):w===-1?teamName('red'):w===0?'Halved':x.done?'After match ended':'Not decided')}">${w===1?'W':w===-1?'W':w===0?'½':'·'}</b></div>`;}).join('')}</div><div class="mini"><span class="cup-blue">■ ${escapeHtml(teamName('blue'))}</span> · <span class="cup-red">■ ${escapeHtml(teamName('red'))}</span> · ½ Halved · ${x.done?'History stops when match is decided.':'Only consecutive completed holes count.'}</div></details>`;}).join('')}</details>`;}).join('');}
 
     function addExpense(){
       const category=$('expenseCategory').value, amount=parseFloat($('expenseAmount').value), paidById=$('expensePaidBy').value;
