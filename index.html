@@ -36,6 +36,7 @@
     .input-row { display:flex; gap:10px; align-items:end; flex-wrap:wrap; margin-bottom: 14px; }
     .input-row > * { flex:1; min-width: 150px; }
     button { background:#234f8f; color:#fff; border:0; border-radius:7px; padding: 10px 14px; cursor:pointer; font-weight:700; white-space:nowrap; }
+    button:disabled { opacity:.45; cursor:not-allowed; }
     button:hover { background:#143454; }
     button.secondary { background:#6c757d; }
     button.delete { background:#dc3545; padding: 7px 10px; font-size:.86rem; }
@@ -144,13 +145,15 @@
 
       <section id="teams" class="tab-content">
         <div class="section">
-          <h2>Players & Teams</h2>
+          <h2>Players & Teams — Draft Board</h2>
+          <div class="card" id="draftStatus" style="margin-bottom:14px"></div>
           <div class="input-row">
             <div><label>Player Name</label><input id="playerName" placeholder="Name"></div>
             <div><label>Handicap Index (negative for plus)</label><input id="playerHandicap" type="number" step="0.1" max="54" placeholder="12.4"></div>
-            <div><label>Team</label><select id="playerTeam"><option value="blue">Blue Team</option><option value="red">Red Team</option></select></div>
+            <div><label>Team</label><select id="playerTeam"><option value="undrafted">Undrafted</option><option value="blue">Blue Team</option><option value="red">Red Team</option></select></div>
             <button data-admin onclick="addPlayer()">Add Player</button>
           </div>
+          <div class="card" style="margin-bottom:16px"><h3>Available Golfers</h3><div id="undraftedList"></div></div>
           <div class="grid two">
             <div class="team-box"><h3>🔵 Blue Team</h3><div id="blueTeamList"></div></div>
             <div class="team-box red"><h3>🔴 Red Team</h3><div id="redTeamList"></div></div>
@@ -452,7 +455,7 @@
 
     function $(id){ return document.getElementById(id); }
     function dollars(v){ return '$' + Number(v || 0).toFixed(2); }
-    function playersArray(){ return Object.entries(state.teams || {}).map(([id,p]) => ({id,...p})); }
+    function playersArray(){ return Object.entries(state.teams || {}).map(([id,p]) => ({id,...p,team:['blue','red'].includes(p.team)?p.team:'undrafted'})); }
     function roundsArray(){ return Object.entries(state.rounds || {}).map(([id,r]) => ({id,...r})); }
     function scorePath(roundId, playerId, hole){ return `scores/${roundId}/${playerId}/h${hole}`; }
     function setStatus(text, cls=''){ const s=$('syncStatus'); s.textContent=text; s.className='sync ' + cls; }
@@ -513,7 +516,7 @@
     function del(path){ return remove(ref(db, path)); }
     function patch(path, data){ return update(ref(db, path), data); }
 
-    function saveTripData(){ if(window.currentRole !== 'admin') return; write('trip', { name:$('tripName').value, location:$('location').value, startDate:$('startDate').value, endDate:$('endDate').value }); }
+    function saveTripData(){ if(window.currentRole !== 'admin') return; patch('trip', { name:$('tripName').value, location:$('location').value, startDate:$('startDate').value, endDate:$('endDate').value }); }
     function saveNotes(){ write('notes', $('tripNotes').value); alert('Notes saved.'); }
     window.saveNotes = saveNotes;
 
@@ -528,20 +531,50 @@
       document.title = ($('tripName').value || 'Nisswa Classic') + ' - Tournament Central';
     }
 
-    function addPlayer(){
-      const name=$('playerName').value.trim(), handicap=parseFloat($('playerHandicap').value), team=$('playerTeam').value;
-      if(!name || !Number.isFinite(handicap) || handicap > 54) return alert('Enter player name and handicap.');
-      add('teams', {name, handicap, team}).then(()=>{ $('playerName').value=''; $('playerHandicap').value=''; });
+    function draftEditable(){ return window.currentRole==='admin' && !state.trip.draftLocked; }
+    let draftBusy=false;
+    async function draftAction(action){
+      if(draftBusy) return;
+      draftBusy=true;
+      try { await action(); } catch(err){ alert('Draft update failed: '+err.message); }
+      finally { draftBusy=false; }
     }
-    function removePlayer(id){ if(confirm('Delete this player?')) del(`teams/${id}`); }
-    window.addPlayer=addPlayer; window.removePlayer=removePlayer;
-
+    function addPlayer(){
+      if(!draftEditable()) return;
+      const name=$('playerName').value.trim(), handicap=parseFloat($('playerHandicap').value), team=$('playerTeam').value;
+      if(!name || !Number.isFinite(handicap) || handicap>54) return alert('Enter player name and handicap index.');
+      if(playersArray().length>=16) return alert('The roster is full (16 golfers).');
+      if(team!=='undrafted' && playersArray().filter(p=>p.team===team).length>=8) return alert('This team is full.');
+      draftAction(async()=>{ await add('teams',{name,handicap,team}); $('playerName').value=''; $('playerHandicap').value=''; $('playerTeam').value='undrafted'; });
+    }
+    function removePlayer(id){
+      if(!draftEditable()) return;
+      if(Object.values(state.scores||{}).some(r=>r[id])) return alert('This golfer has scores and cannot be deleted.');
+      if(confirm('Delete this player?')) draftAction(()=>del(`teams/${id}`));
+    }
+    function movePlayer(id,team){
+      if(!draftEditable() || !state.teams[id] || !['blue','red','undrafted'].includes(team)) return;
+      if(team!=='undrafted' && playersArray().filter(p=>p.team===team && p.id!==id).length>=8) return alert('This team is full.');
+      draftAction(()=>patch(`teams/${id}`,{team}));
+    }
+    function toggleDraftLock(){
+      if(window.currentRole!=='admin') return;
+      const locked=!!state.trip.draftLocked;
+      if(!locked && (playersArray().length!==16 || ['blue','red'].some(t=>playersArray().filter(p=>p.team===t).length!==8))) return alert('Draft eight golfers to each team before locking.');
+      if(confirm(locked?'Unlock the draft?':'Finalize and lock both teams?')) draftAction(()=>patch('trip',{draftLocked:!locked}));
+    }
+    Object.assign(window,{addPlayer,removePlayer,movePlayer,toggleDraftLock});
     function renderTeams(){
-      const blue = playersArray().filter(p=>p.team==='blue').sort((a,b)=>a.name.localeCompare(b.name));
-      const red = playersArray().filter(p=>p.team==='red').sort((a,b)=>a.name.localeCompare(b.name));
-      const item = p => `<div class="player-item"><div><b>${escapeHtml(p.name)}</b><br><span class="mini">Handicap Index: ${p.handicap}</span></div><button class="delete" data-admin onclick="removePlayer('${p.id}')">Delete</button></div>`;
-      $('blueTeamList').innerHTML = blue.length ? blue.map(item).join('') : '<div class="empty">No blue players yet.</div>';
-      $('redTeamList').innerHTML = red.length ? red.map(item).join('') : '<div class="empty">No red players yet.</div>';
+      const all=playersArray().sort((a,b)=>a.name.localeCompare(b.name));
+      const blue=all.filter(p=>p.team==='blue'), red=all.filter(p=>p.team==='red'), available=all.filter(p=>p.team==='undrafted');
+      const locked=!!state.trip.draftLocked;
+      $('draftStatus').innerHTML=`<b>${locked?'🔒 Draft locked':'Draft open'}</b> • ${all.length}/16 golfers • ${available.length} undrafted <button data-admin class="secondary" onclick="toggleDraftLock()">${locked?'Unlock draft':'Lock draft'}</button>`;
+      ['playerName','playerHandicap','playerTeam'].forEach(id=>$(id).disabled=!draftEditable());
+      const addButton=document.querySelector('#teams button[onclick="addPlayer()"]'); addButton.disabled=!draftEditable();
+      const item=p=>`<div class="player-item" style="flex-wrap:wrap"><div><b>${escapeHtml(p.name)}</b><br><span class="mini">Handicap Index: ${Number(p.handicap)<0?'+'+Math.abs(Number(p.handicap)).toFixed(1):Number(p.handicap).toFixed(1)}</span></div>${draftEditable()?`<div style="display:flex;gap:6px;flex-wrap:wrap">${p.team!=='blue'?`<button data-admin onclick="movePlayer('${p.id}','blue')" ${blue.length>=8?'disabled':''}>${p.team==='undrafted'?'Draft':'Move to'} Blue</button>`:''}${p.team!=='red'?`<button data-admin style="background:#dc3545" onclick="movePlayer('${p.id}','red')" ${red.length>=8?'disabled':''}>${p.team==='undrafted'?'Draft':'Move to'} Red</button>`:''}${p.team!=='undrafted'?`<button data-admin class="secondary" onclick="movePlayer('${p.id}','undrafted')">Undraft</button>`:''}<button data-admin class="delete" onclick="removePlayer('${p.id}')">Delete</button></div>`:''}</div>`;
+      const teamHtml=ps=>{ const total=ps.reduce((sum,p)=>sum+Number(p.handicap||0),0); return `<p class="mini" style="margin-bottom:12px">${ps.length}/8 golfers • Total HI: ${total.toFixed(1)} • Average HI: ${ps.length?(total/ps.length).toFixed(1):'—'}</p>`+(ps.length?ps.map(item).join(''):'<div class="empty">No golfers drafted yet.</div>'); };
+      $('blueTeamList').innerHTML=teamHtml(blue); $('redTeamList').innerHTML=teamHtml(red);
+      $('undraftedList').innerHTML=available.length?available.map(item).join(''):'<div class="empty">No undrafted golfers.</div>';
     }
 
     async function importTripCourses(){
@@ -649,7 +682,7 @@
           const stroke = strokesForHole(roundId,p,h);
           return `<td><input class="score-input" type="number" min="1" max="15" value="${val}" onchange="setScore('${roundId}','${p.id}',${h},this.value)"><div class="mini">${stroke===null?'Rating pending':stroke>0?'net −'+stroke:stroke<0?'net +'+Math.abs(stroke):'&nbsp;'}</div></td>`;
         }).join('');
-        return `<tr><td><b>${escapeHtml(p.name)}</b><br><span class="pill ${p.team}">${p.team==='blue'?'Blue':'Red'}</span> <span class="mini">HI ${p.handicap} • CH ${courseHandicap(roundId,p)??"Pending"}</span></td>${cells}<td class="gross">${totals.gross || '-'}</td><td class="net">${totals.net || '-'}</td><td>${totals.holes}/${holeCountFor(roundId)}</td></tr>`;
+        return `<tr><td><b>${escapeHtml(p.name)}</b><br><span class="pill ${p.team}">${p.team==='blue'?'Blue':p.team==='red'?'Red':'Undrafted'}</span> <span class="mini">HI ${p.handicap} • CH ${courseHandicap(roundId,p)??"Pending"}</span></td>${cells}<td class="gross">${totals.gross || '-'}</td><td class="net">${totals.net || '-'}</td><td>${totals.holes}/${holeCountFor(roundId)}</td></tr>`;
       }).join('');
       $('scorecard').innerHTML = `<h3>${escapeHtml(round.name)} — ${escapeHtml(round.courseName || '')}</h3><div class="scorecard-wrap"><table><thead><tr><th>Player</th>${header}<th>Gross</th><th>Net</th><th>Thru</th></tr></thead><tbody>${rows}</tbody></table></div>`;
     }
