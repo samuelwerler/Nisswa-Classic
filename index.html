@@ -545,10 +545,10 @@
       if(!window.db) return alert('Firebase is not connected.');
       const changes={};
       for(const [id,c] of Object.entries(tripCourses)){
-        if(!state.courses[id]) changes[`courses/${id}`]=c;
+        if(!state.courses[id]) changes[id]=c;
       }
       if(!Object.keys(changes).length) return alert('Trip scorecards already loaded.');
-      try { await patch('',changes); alert('Scorecards loaded. Create rounds using the course selector.'); }
+      try { await patch('courses',changes); alert('Scorecards loaded. Create rounds using the course selector.'); }
       catch(err){ alert('Could not load scorecards: '+err.message); }
     }
     window.importTripCourses=importTripCourses;
