@@ -725,27 +725,40 @@
       return `<h3>${title}</h3><div class="scorecard-wrap"><table><thead><tr><th>Player</th><th>Team</th><th>Gross</th><th>Net</th><th>Thru</th></tr></thead><tbody>${rows.map((p,i)=>`<tr><td>${i===0?'🏆 ':''}${escapeHtml(p.name)}</td><td><span class="pill ${p.team}">${escapeHtml(teamName(p.team))}</span></td><td>${p.gross}</td><td class="net">${p.net}</td><td>${p.holes}</td></tr>`).join('')}</tbody></table></div>`;
     }
 
-    function renderSkinsBoard(){
-      const rounds = roundsArray().filter(r=>r.hasSkins && !r.competition);
-      if(!rounds.length){ $('skinsBoard').innerHTML='<div class="empty">No skins rounds yet.</div>'; return; }
-      $('skinsBoard').innerHTML = rounds.map(r => {
-        const skins = calculateSkins(r.id);
-        return `<h3>${escapeHtml(r.name)}</h3><div class="scorecard-wrap"><table><thead><tr><th>Hole</th><th>Winner</th><th>Net Score</th><th>Status</th></tr></thead><tbody>${skins.map(s=>`<tr class="${s.winner?'skin':''}"><td>${s.hole}</td><td>${s.winner ? escapeHtml(s.winner.name) : '-'}</td><td>${s.winningScore ?? '-'}</td><td>${s.status}</td></tr>`).join('')}</tbody></table></div>`;
-      }).join('');
+    function weekendSkins(){
+      const players=playersArray(), sessions=sessionDefs.filter(d=>d[4]);
+      const ready=players.length===16&&state.trip.draftLocked;
+      const results={};
+      for(const type of ['gross','net']){
+        let carry=0,blocked=false,processed=0;const wins=Object.fromEntries(players.map(p=>[p.id,0])),rows=[];
+        for(const [id,name] of sessions){
+          const r=state.rounds[id],c=state.courses[r?.courseId];
+          const valid=ready&&competitionReady(r)&&c?.pars?.length===18;
+          const ratings=valid&&players.every(p=>courseHandicap(id,p)!==null)&&Array.isArray(c.handicapIndexes)&&new Set(c.handicapIndexes).size===18&&c.handicapIndexes.every(x=>Number.isInteger(x)&&x>=1&&x<=18);
+          for(let h=1;h<=18;h++){
+            const scores=players.map(p=>({p,g:getScore(id,p.id,h)}));const count=scores.filter(s=>Number.isInteger(s.g)&&s.g>0).length;
+            const row={id,name,h,count,status:'',winner:null,units:0,low:null,carry:null};
+            if(!valid||count!==16||(type==='net'&&!ratings)||blocked){row.status=!valid?'Setup pending':count!==16?`${count}/16 scores`:type==='net'&&!ratings?'Rating pending':'Earlier hole pending';blocked=true;}
+            else{processed++;const values=scores.map(s=>({p:s.p,v:s.g-(type==='net'?strokesForHole(id,s.p,h):0)}));row.low=Math.min(...values.map(s=>s.v));const leaders=values.filter(s=>s.v===row.low);carry++;if(leaders.length===1){row.winner=leaders[0].p;row.units=carry;wins[row.winner.id]+=carry;carry=0;row.status='Won';}else row.status='Tie — carry';row.carry=carry;}
+            rows.push(row);
+          }
+        }
+        results[type]={wins,rows,carry,processed,awarded:Object.values(wins).reduce((a,b)=>a+b,0)};
+      }
+      return {players,...results};
     }
-
-    function calculateSkins(roundId){
-      const players = playersArray();
-      if(players.some(p=>courseHandicap(roundId,p)===null)) return Array.from({length:holeCountFor(roundId)},(_,i)=>({hole:i+1,winner:null,winningScore:null,status:"Rating pending"}));
-      return Array.from({length:holeCountFor(roundId)},(_,i)=>{
-        const h=i+1;
-        const scored = players.map(p => { const gross=getScore(roundId,p.id,h); return gross ? {player:p, net:gross-strokesForHole(roundId,p,h)} : null; }).filter(Boolean);
-        if(!scored.length) return {hole:h, winner:null, winningScore:null, status:'No scores'};
-        const low = Math.min(...scored.map(s=>s.net));
-        const winners = scored.filter(s=>s.net===low);
-        if(winners.length===1) return {hole:h, winner:winners[0].player, winningScore:low, status:'Skin won'};
-        return {hole:h, winner:null, winningScore:low, status:'Tie - carries/cancelled'};
-      });
+    async function editSkinsBuyin(){if(window.currentRole!=='admin')return;const v=prompt('Weekend buy-in per golfer ($)',state.trip.skinsBuyin??0);if(v===null)return;const n=Number(v);if(!v.trim()||!Number.isFinite(n)||n<0||n>100000||Math.abs(n*100-Math.round(n*100))>0.000001)return alert('Enter a valid nonnegative dollar amount with up to two decimal places.');try{await patch('trip',{skinsBuyin:n});}catch(e){alert(e.message);}}
+    function skinsPayout(pool,result,players){
+      const final=result.processed===54,denom=final?result.awarded:54;
+      const exact=players.map(p=>({id:p.id,value:denom?pool*result.wins[p.id]/denom:final?pool/16:0}));
+      if(!final)return Object.fromEntries(exact.map(x=>[x.id,Math.round(x.value)]));
+      const cents=exact.map(x=>({...x,base:Math.floor(x.value)}));let left=pool-cents.reduce((a,x)=>a+x.base,0);cents.sort((a,b)=>(b.value-b.base)-(a.value-a.base)||a.id.localeCompare(b.id));for(let i=0;i<left;i++)cents[i].base++;return Object.fromEntries(cents.map(x=>[x.id,x.base]));
+    }
+    function renderSkinsBoard(){
+      const el=$('skinsBoard'),opened=new Set([...el.querySelectorAll('details[open]')].map(x=>x.dataset.skin));const s=weekendSkins(),buyin=Math.max(0,Number(state.trip.skinsBuyin)||0),pool=Math.round(buyin*100)*8,money=c=>'$'+(c/100).toFixed(2),final=s.gross.processed===54&&s.net.processed===54;
+      const gp=skinsPayout(pool,s.gross,s.players),np=skinsPayout(pool,s.net,s.players);
+      const leaders=s.players.map(p=>({p,g:s.gross.wins[p.id],n:s.net.wins[p.id],pay:gp[p.id]+np[p.id]})).sort((a,b)=>b.pay-a.pay||(b.g+b.n)-(a.g+a.n)||a.p.name.localeCompare(b.p.name));
+      el.innerHTML=`<div class="card"><h3>Weekend Skins</h3><div class="stat-value">${money(pool*2)}</div><p>16 golfers × ${money(Math.round(buyin*100))} • 54 eligible holes • 50/50 split</p><button data-admin onclick="editSkinsBuyin()">Set weekend buy-in</button><div class="grid two">${['gross','net'].map(t=>`<div class="stat-card"><h3>${t==='gross'?'Gross':'Net'} skins</h3><div class="stat-value">${s[t].carry}</div><div class="stat-label">Current carryover</div><p>${money(pool)} pot • ${s[t].awarded} awarded • ${s[t].processed}/54 settled</p>${s[t].processed===54?(s[t].awarded?'Final payouts include remaining carryover.':'No winners — category refunded.'):'Awaiting scores in session order.'}</div>`).join('')}</div></div><h3>Weekend leaderboard — ${final?'Final settlement':'Estimated payouts'}</h3><p class="mini">Estimates use 54 units per category. Final payouts redistribute unclaimed units or refund a category with no winners. Net uses 100% individual course handicap.</p><div class="scorecard-wrap"><table><thead><tr><th>Golfer</th><th>Gross units</th><th>Net units</th><th>Total payout</th></tr></thead><tbody>${leaders.map(x=>`<tr><td>${escapeHtml(x.p.name)}</td><td>${x.g}</td><td>${x.n}</td><td>${money(x.pay)}</td></tr>`).join('')}</tbody></table></div>${sessionDefs.filter(d=>d[4]).map(([id,name])=>`<details class="card" data-skin="${id}" ${opened.has(id)?'open':''}><summary><b>${escapeHtml(name)}</b></summary><div class="scorecard-wrap"><table><thead><tr><th>Hole</th><th>Gross</th><th>Net</th></tr></thead><tbody>${s.gross.rows.filter(r=>r.id===id).map((g,i)=>{const n=s.net.rows.filter(r=>r.id===id)[i];const cell=r=>r.winner?`${escapeHtml(r.winner.name)} • ${r.low} • ${r.units} skin${r.units===1?'':'s'}`:r.status+(r.carry!==null?` (${r.carry})`:'');return `<tr><td>${g.h}</td><td>${cell(g)}</td><td>${cell(n)}</td></tr>`;}).join('')}</tbody></table></div></details>`).join('')}`;
     }
 
     function calculateTeamCup(){const c=cupSummary(cupSessions());return {blue:c.blue,red:c.red};}
