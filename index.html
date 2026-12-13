@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Nisswa Classic - Tournament Central</title>
   <style>
+    [hidden] { display:none !important; }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: linear-gradient(135deg,#196619,#0e4d0e); min-height: 100vh; padding: 18px; color:#222; }
     .container { max-width: 1500px; margin: 0 auto; background: #fff; border-radius: 14px; box-shadow: 0 12px 45px rgba(0,0,0,.32); overflow: hidden; }
@@ -69,12 +70,17 @@
 </head>
 <body>
   <div class="sync" id="syncStatus">🔄 Connecting...</div>
-  <div class="container">
+  <div id="loginPanel" class="container" style="max-width:460px;padding:28px;margin:40px auto">
+    <h2>Nisswa Classic — Sign in</h2>
+    <form id="loginForm"><label for="loginEmail">Email</label><input id="loginEmail" type="email" autocomplete="username" required><br><br><label for="loginPassword">Password</label><input id="loginPassword" type="password" autocomplete="current-password" required><br><br><button type="submit">Sign in</button></form>
+    <p id="loginMessage" role="status" style="margin-top:14px"></p>
+  </div>
+  <div class="container" id="tournamentApp" hidden>
     <header>
       <h1 id="siteTitle">⛳ Nisswa Classic</h1>
       <p>Tournament Central • Live Scoring • Skins • Leaderboard</p>
     </header>
-    <main class="content">
+    <main class="content"><div style="display:flex;justify-content:flex-end;gap:12px;align-items:center;margin-bottom:12px"><span id="accountLabel"></span><button id="logoutButton" class="secondary">Sign out</button></div>
       <nav class="tabs">
         <button class="tab-button active" data-tab="home">🏠 Home</button>
         <button class="tab-button" data-tab="itinerary">📅 Itinerary</button>
@@ -107,18 +113,19 @@
         <div class="section">
           <h2>Trip Notes</h2>
           <textarea id="tripNotes" rows="5" placeholder="Notes, house rules, reminders..."></textarea><br><br>
-          <button onclick="saveNotes()">Save Notes</button>
+          <button data-admin onclick="saveNotes()">Save Notes</button>
         </div>
       </section>
 
       <section id="itinerary" class="tab-content">
         <div class="section">
           <h2>Courses & Itinerary</h2>
+          <button data-admin onclick="importTripCourses()" style="margin-bottom:14px">Load 2027 Trip Scorecards</button>
           <div class="input-row">
             <div><label>Course Name</label><input id="courseName" placeholder="The Pines - Lakes/Woods"></div>
             <div><label>Date</label><input id="courseDate" placeholder="Friday, June 18"></div>
             <div><label>Tee Time</label><input id="courseTime" placeholder="8:30 AM"></div>
-            <button onclick="addCourse()">Add Course</button>
+            <button data-admin onclick="addCourse()">Add Course</button>
           </div>
           <div id="coursesList"></div>
         </div>
@@ -129,7 +136,7 @@
             <div><label>Course</label><select id="roundCourse"><option value="">Select course</option></select></div>
             <div><label>Format</label><select id="roundFormat"><option value="stroke">Stroke Play</option><option value="match">Match Play</option><option value="scramble">Scramble</option></select></div>
             <div><label>Skins?</label><select id="roundSkins"><option value="true">Yes</option><option value="false">No</option></select></div>
-            <button onclick="addRound()">Create Round</button>
+            <button data-admin onclick="addRound()">Create Round</button>
           </div>
           <div id="roundsList"></div>
         </div>
@@ -142,7 +149,7 @@
             <div><label>Player Name</label><input id="playerName" placeholder="Name"></div>
             <div><label>Handicap</label><input id="playerHandicap" type="number" step="0.1" min="0" max="54" placeholder="12.4"></div>
             <div><label>Team</label><select id="playerTeam"><option value="blue">Blue Team</option><option value="red">Red Team</option></select></div>
-            <button onclick="addPlayer()">Add Player</button>
+            <button data-admin onclick="addPlayer()">Add Player</button>
           </div>
           <div class="grid two">
             <div class="team-box"><h3>🔵 Blue Team</h3><div id="blueTeamList"></div></div>
@@ -197,7 +204,7 @@
       </section>
 
       <div class="section" style="text-align:center;border-top:1px solid #e3e8ef;padding-top:20px;">
-        <button class="secondary" onclick="clearAllData()">Reset All Data</button>
+        <button class="secondary" data-admin onclick="clearAllData()">Reset All Data</button>
       </div>
     </main>
   </div>
@@ -205,6 +212,9 @@
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/12.14.0/firebase-app.js";
     import { getDatabase, ref, set, push, onValue, remove, update } from "https://www.gstatic.com/firebasejs/12.14.0/firebase-database.js";
+
+    import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/12.14.0/firebase-auth.js";
+    import { get } from "https://www.gstatic.com/firebasejs/12.14.0/firebase-database.js";
 
     const firebaseConfig = {
       apiKey: "AIzaSyCH0SfYJmZ8Xrm_Va3Gqu9OfxbPGWTYnaA",
@@ -220,12 +230,220 @@
     const app = initializeApp(firebaseConfig);
     const db = getDatabase(app);
     Object.assign(window, { db, ref, set, push, onValue, remove, update });
-    window.startFirebaseListeners();
+    const auth = getAuth(app);
+    const login = document.getElementById('loginPanel');
+    const message = document.getElementById('loginMessage');
+    const form = document.getElementById('loginForm');
+    form.addEventListener('submit', async e => {
+      e.preventDefault(); message.textContent = 'Signing in…';
+      const button = form.querySelector('button'); button.disabled = true;
+      try { await signInWithEmailAndPassword(auth, document.getElementById('loginEmail').value.trim(), document.getElementById('loginPassword').value); }
+      catch(err) { message.textContent = 'Sign-in failed. Check your email and password.'; console.error(err); }
+      finally { button.disabled = false; document.getElementById('loginPassword').value = ''; }
+    });
+    document.getElementById('logoutButton').onclick = () => signOut(auth).catch(console.error);
+    let generation = 0;
+    onAuthStateChanged(auth, async user => {
+      const token = ++generation;
+      window.stopFirebaseListeners();
+      document.getElementById('tournamentApp').hidden = true;
+      login.hidden = false;
+      if (!user) { setStatus('Sign in required'); return; }
+      message.textContent = 'Checking tournament access…';
+      try {
+        const role = (await get(ref(db, `authorizedUsers/${user.uid}/role`))).val();
+        if (token !== generation) return;
+        if (!['admin','player'].includes(role)) throw new Error('Not approved');
+        window.currentRole = role;
+        document.getElementById('accountLabel').textContent = user.email + ' • ' + role;
+        login.hidden = true;
+        document.getElementById('tournamentApp').hidden = false;
+        window.startFirebaseListeners();
+      } catch(err) {
+        if (token !== generation) return;
+        console.error(err); message.textContent = 'This account could not access the tournament. Contact the administrator.';
+        await signOut(auth);
+      }
+    });
   </script>
 
   <script>
     const state = { trip:{}, notes:'', teams:{}, courses:{}, rounds:{}, scores:{}, expenses:{}, comments:{} };
-    const holeCount = 18;
+    const tripCourses = {
+  "2027-deacons-am": {
+    "name": "Deacon’s Lodge — Round 1",
+    "date": "Friday, June 4, 2027",
+    "time": "TBD",
+    "pars": [
+      4,
+      5,
+      3,
+      4,
+      4,
+      3,
+      4,
+      4,
+      5,
+      4,
+      3,
+      4,
+      4,
+      5,
+      4,
+      4,
+      3,
+      5
+    ],
+    "handicapIndexes": [
+      3,
+      5,
+      13,
+      9,
+      7,
+      17,
+      1,
+      15,
+      11,
+      14,
+      12,
+      18,
+      4,
+      8,
+      2,
+      16,
+      6,
+      10
+    ]
+  },
+  "2027-deacons-pm": {
+    "name": "Deacon’s Lodge — Round 2",
+    "date": "Friday, June 4, 2027",
+    "time": "TBD",
+    "pars": [
+      4,
+      5,
+      3,
+      4,
+      4,
+      3,
+      4,
+      4,
+      5,
+      4,
+      3,
+      4,
+      4,
+      5,
+      4,
+      4,
+      3,
+      5
+    ],
+    "handicapIndexes": [
+      3,
+      5,
+      13,
+      9,
+      7,
+      17,
+      1,
+      15,
+      11,
+      14,
+      12,
+      18,
+      4,
+      8,
+      2,
+      16,
+      6,
+      10
+    ]
+  },
+  "2027-woods": {
+    "name": "The Pines — Woods",
+    "date": "Saturday, June 5, 2027",
+    "time": "TBD",
+    "pars": [
+      5,
+      4,
+      3,
+      4,
+      3,
+      4,
+      4,
+      4,
+      5
+    ],
+    "handicapIndexes": [
+      2,
+      3,
+      8,
+      7,
+      6,
+      4,
+      5,
+      1,
+      9
+    ]
+  },
+  "2027-marsh": {
+    "name": "The Pines — Marsh",
+    "date": "Saturday, June 5, 2027",
+    "time": "TBD",
+    "pars": [
+      5,
+      3,
+      4,
+      4,
+      3,
+      5,
+      4,
+      4,
+      4
+    ],
+    "handicapIndexes": [
+      2,
+      6,
+      4,
+      7,
+      8,
+      9,
+      3,
+      1,
+      5
+    ]
+  },
+  "2027-lakes": {
+    "name": "The Pines — Lakes",
+    "date": "Saturday, June 5, 2027",
+    "time": "TBD",
+    "pars": [
+      4,
+      4,
+      4,
+      5,
+      4,
+      5,
+      3,
+      4,
+      3
+    ],
+    "handicapIndexes": [
+      9,
+      1,
+      2,
+      5,
+      3,
+      8,
+      6,
+      7,
+      4
+    ]
+  }
+};
+    function roundCard(roundId){ const c=state.courses[state.rounds[roundId]?.courseId]; return c && Array.isArray(c.pars) && Array.isArray(c.handicapIndexes) && c.pars.length===c.handicapIndexes.length ? c : {pars:defaultPars,handicapIndexes:defaultHcp}; }
+    function holeCountFor(roundId){ return roundCard(roundId).pars.length; }
     const defaultPars = [4,4,3,5,4,4,3,5,4,4,4,3,5,4,4,3,5,4];
     const defaultHcp = [7,3,17,1,11,5,15,9,13,8,4,18,2,12,6,16,10,14];
 
@@ -251,14 +469,27 @@
       if(tabName === 'sidegames') renderSkinsBoard();
     }
 
+    let subscriptions = [];
+    window.stopFirebaseListeners = function(){
+      subscriptions.forEach(unsubscribe => unsubscribe()); subscriptions = [];
+      window.currentRole = null;
+      Object.keys(state).forEach(key => state[key] = key === 'notes' ? '' : {});
+      document.getElementById('tournamentApp').hidden = true;
+      renderAll();
+    };
+    function applyRole(){
+      const admin = window.currentRole === 'admin';
+      document.querySelectorAll('[data-admin]').forEach(el => el.hidden = !admin);
+      ['tripName','location','startDate','endDate','tripNotes'].forEach(id => $(id).disabled = !admin);
+    }
     window.startFirebaseListeners = function(){
       if(!window.db){ setStatus('❌ Firebase not loaded','err'); return; }
       setStatus('🔄 Connecting...');
-      const bind = (path, key, render) => onValue(ref(db, path), snap => {
+      const bind = (path, key, render) => subscriptions.push(onValue(ref(db, path), snap => {
         state[key] = snap.val() || (key === 'notes' ? '' : {});
         setStatus('✅ Live Syncing','ok');
         renderAll(render);
-      }, err => { console.error(err); setStatus('❌ Connection Error','err'); });
+      }, err => { console.error(err); setStatus('❌ Connection Error','err'); }));
       bind('trip','trip');
       bind('notes','notes');
       bind('teams','teams');
@@ -271,7 +502,7 @@
 
     function renderAll(){
       renderTrip(); renderStats(); renderTeams(); renderCourses(); renderRounds(); renderSelects();
-      renderScorecard(); renderLeaderboards(); renderSkinsBoard(); renderExpenses(); renderComments(); renderCurrentMatches();
+      renderScorecard(); renderLeaderboards(); renderSkinsBoard(); renderExpenses(); renderComments(); renderCurrentMatches(); applyRole();
     }
 
     function write(path, data){ return set(ref(db, path), data); }
@@ -279,7 +510,7 @@
     function del(path){ return remove(ref(db, path)); }
     function patch(path, data){ return update(ref(db, path), data); }
 
-    function saveTripData(){ write('trip', { name:$('tripName').value, location:$('location').value, startDate:$('startDate').value, endDate:$('endDate').value }); }
+    function saveTripData(){ if(window.currentRole !== 'admin') return; write('trip', { name:$('tripName').value, location:$('location').value, startDate:$('startDate').value, endDate:$('endDate').value }); }
     function saveNotes(){ write('notes', $('tripNotes').value); alert('Notes saved.'); }
     window.saveNotes = saveNotes;
 
@@ -287,8 +518,8 @@
       const t = state.trip || {};
       $('tripName').value = t.name || $('tripName').value || 'Nisswa Classic 2027';
       $('location').value = t.location || $('location').value || 'Nisswa, Minnesota';
-      $('startDate').value = t.startDate || '';
-      $('endDate').value = t.endDate || '';
+      $('startDate').value = t.startDate || '2027-06-04';
+      $('endDate').value = t.endDate || '2027-06-05';
       $('tripNotes').value = state.notes || '';
       $('siteTitle').textContent = '⛳ ' + ($('tripName').value || 'Nisswa Classic');
       document.title = ($('tripName').value || 'Nisswa Classic') + ' - Tournament Central';
@@ -305,10 +536,22 @@
     function renderTeams(){
       const blue = playersArray().filter(p=>p.team==='blue').sort((a,b)=>a.name.localeCompare(b.name));
       const red = playersArray().filter(p=>p.team==='red').sort((a,b)=>a.name.localeCompare(b.name));
-      const item = p => `<div class="player-item"><div><b>${escapeHtml(p.name)}</b><br><span class="mini">Handicap: ${p.handicap}</span></div><button class="delete" onclick="removePlayer('${p.id}')">Delete</button></div>`;
+      const item = p => `<div class="player-item"><div><b>${escapeHtml(p.name)}</b><br><span class="mini">Handicap: ${p.handicap}</span></div><button class="delete" data-admin onclick="removePlayer('${p.id}')">Delete</button></div>`;
       $('blueTeamList').innerHTML = blue.length ? blue.map(item).join('') : '<div class="empty">No blue players yet.</div>';
       $('redTeamList').innerHTML = red.length ? red.map(item).join('') : '<div class="empty">No red players yet.</div>';
     }
+
+    async function importTripCourses(){
+      if(!window.db) return alert('Firebase is not connected.');
+      const changes={};
+      for(const [id,c] of Object.entries(tripCourses)){
+        if(!state.courses[id]) changes[`courses/${id}`]=c;
+      }
+      if(!Object.keys(changes).length) return alert('Trip scorecards already loaded.');
+      try { await patch('',changes); alert('Scorecards loaded. Create rounds using the course selector.'); }
+      catch(err){ alert('Could not load scorecards: '+err.message); }
+    }
+    window.importTripCourses=importTripCourses;
 
     function addCourse(){
       const name=$('courseName').value.trim(), date=$('courseDate').value.trim(), time=$('courseTime').value.trim();
@@ -319,8 +562,8 @@
     window.addCourse=addCourse; window.removeCourse=removeCourse;
 
     function renderCourses(){
-      const courses = Object.entries(state.courses || {});
-      $('coursesList').innerHTML = courses.length ? courses.map(([id,c]) => `<div class="course-item"><div><b>${escapeHtml(c.name)}</b><br><span class="mini">📅 ${escapeHtml(c.date)} • ⏰ ${escapeHtml(c.time)}</span></div><button class="delete" onclick="removeCourse('${id}')">Delete</button></div>`).join('') : '<div class="empty">No courses scheduled yet.</div>';
+      const courses = Object.entries(state.courses || {}).sort(([a],[b]) => (Object.keys(tripCourses).indexOf(a)+1)-(Object.keys(tripCourses).indexOf(b)+1));
+      $('coursesList').innerHTML = courses.length ? courses.map(([id,c]) => `<div class="course-item"><div><b>${escapeHtml(c.name)}</b><br><span class="mini">📅 ${escapeHtml(c.date)} • ⏰ ${escapeHtml(c.time)} • ${c.pars?.length || 18} holes • Par ${c.pars?.reduce((a,b)=>a+b,0) || 72}</span></div><button class="delete" data-admin onclick="removeCourse('${id}')">Delete</button></div>`).join('') : '<div class="empty">No courses scheduled yet.</div>';
     }
 
     function addRound(){
@@ -334,23 +577,26 @@
 
     function renderRounds(){
       const rounds = roundsArray().sort((a,b)=>(a.createdAt||0)-(b.createdAt||0));
-      $('roundsList').innerHTML = rounds.length ? rounds.map(r => `<div class="round-item"><div><b>${escapeHtml(r.name)}</b> <span class="pill">${escapeHtml(r.format || 'stroke')}</span> ${r.hasSkins ? '<span class="pill">Skins</span>' : ''}<br><span class="mini">📍 ${escapeHtml(r.courseName || '')}</span></div><button class="delete" onclick="removeRound('${r.id}')">Delete</button></div>`).join('') : '<div class="empty">No rounds created yet.</div>';
+      $('roundsList').innerHTML = rounds.length ? rounds.map(r => `<div class="round-item"><div><b>${escapeHtml(r.name)}</b> <span class="pill">${escapeHtml(r.format || 'stroke')}</span> ${r.hasSkins ? '<span class="pill">Skins</span>' : ''}<br><span class="mini">📍 ${escapeHtml(r.courseName || '')}</span></div><button class="delete" data-admin onclick="removeRound('${r.id}')">Delete</button></div>`).join('') : '<div class="empty">No rounds created yet.</div>';
     }
 
     function renderSelects(){
-      const courseOptions = ['<option value="">Select course</option>'].concat(Object.entries(state.courses||{}).map(([id,c])=>`<option value="${id}">${escapeHtml(c.name)} - ${escapeHtml(c.date||'')}</option>`));
+      const courseOptions = ['<option value="">Select course</option>'].concat(Object.entries(state.courses||{}).sort(([a],[b]) => (Object.keys(tripCourses).indexOf(a)+1)-(Object.keys(tripCourses).indexOf(b)+1)).map(([id,c])=>`<option value="${id}">${escapeHtml(c.name)} - ${escapeHtml(c.date||'')}</option>`));
+      const selectedCourse = $('roundCourse').value;
       $('roundCourse').innerHTML = courseOptions.join('');
+      if(state.courses[selectedCourse]) $('roundCourse').value=selectedCourse;
       const selectedRound = $('scoreRound').value;
       $('scoreRound').innerHTML = ['<option value="">Select round</option>'].concat(roundsArray().map(r=>`<option value="${r.id}">${escapeHtml(r.name)} - ${escapeHtml(r.courseName||'')}</option>`)).join('');
       if(state.rounds[selectedRound]) $('scoreRound').value = selectedRound;
       $('expensePaidBy').innerHTML = ['<option value="">Who paid?</option>'].concat(playersArray().map(p=>`<option value="${p.id}">${escapeHtml(p.name)}</option>`)).join('');
     }
 
-    function strokesForHole(player, holeIndex){
-      const hcp = Math.round(Number(player.handicap || 0));
-      const hcpIndex = defaultHcp[holeIndex-1];
-      let strokes = Math.floor(hcp / 18);
-      if((hcp % 18) >= hcpIndex) strokes += 1;
+    function strokesForHole(roundId, player, holeIndex){
+      const hcp = Math.round(Number(player.handicap || 0) * holeCountFor(roundId) / 18);
+      const hcpIndex = roundCard(roundId).handicapIndexes[holeIndex-1];
+      const holeCount = holeCountFor(roundId);
+      let strokes = Math.floor(hcp / holeCount);
+      if((hcp % holeCount) >= hcpIndex) strokes += 1;
       return strokes;
     }
     function getScore(roundId, playerId, hole){ return Number((((state.scores||{})[roundId]||{})[playerId]||{})[`h${hole}`] || 0); }
@@ -363,9 +609,9 @@
 
     function playerTotals(roundId, player){
       let gross=0, net=0, holes=0;
-      for(let h=1; h<=holeCount; h++){
+      for(let h=1; h<=holeCountFor(roundId); h++){
         const s = getScore(roundId, player.id, h);
-        if(s>0){ gross += s; net += s - strokesForHole(player,h); holes++; }
+        if(s>0){ gross += s; net += s - strokesForHole(roundId,player,h); holes++; }
       }
       return {gross, net, holes};
     }
@@ -376,15 +622,15 @@
       if(!roundId){ $('scorecard').innerHTML = '<div class="empty">Select a round to enter live scores.</div>'; return; }
       if(players.length===0){ $('scorecard').innerHTML = '<div class="empty">Add players before scoring.</div>'; return; }
       const round = state.rounds[roundId];
-      const header = Array.from({length:holeCount},(_,i)=>`<th>${i+1}<br><span class="mini">Par ${defaultPars[i]} • HCP ${defaultHcp[i]}</span></th>`).join('');
+      const header = Array.from({length:holeCountFor(roundId)},(_,i)=>`<th>${i+1}<br><span class="mini">Par ${roundCard(roundId).pars[i]} • HCP ${roundCard(roundId).handicapIndexes[i]}</span></th>`).join('');
       const rows = players.map(p => {
         const totals = playerTotals(roundId,p);
-        const cells = Array.from({length:holeCount},(_,i)=>{
+        const cells = Array.from({length:holeCountFor(roundId)},(_,i)=>{
           const h=i+1, val=getScore(roundId,p.id,h) || '';
-          const stroke = strokesForHole(p,h);
+          const stroke = strokesForHole(roundId,p,h);
           return `<td><input class="score-input" type="number" min="1" max="15" value="${val}" onchange="setScore('${roundId}','${p.id}',${h},this.value)"><div class="mini">${stroke ? 'net -'+stroke : '&nbsp;'}</div></td>`;
         }).join('');
-        return `<tr><td><b>${escapeHtml(p.name)}</b><br><span class="pill ${p.team}">${p.team==='blue'?'Blue':'Red'}</span> <span class="mini">HCP ${p.handicap}</span></td>${cells}<td class="gross">${totals.gross || '-'}</td><td class="net">${totals.net || '-'}</td><td>${totals.holes}/18</td></tr>`;
+        return `<tr><td><b>${escapeHtml(p.name)}</b><br><span class="pill ${p.team}">${p.team==='blue'?'Blue':'Red'}</span> <span class="mini">HCP ${p.handicap}</span></td>${cells}<td class="gross">${totals.gross || '-'}</td><td class="net">${totals.net || '-'}</td><td>${totals.holes}/${holeCountFor(roundId)}</td></tr>`;
       }).join('');
       $('scorecard').innerHTML = `<h3>${escapeHtml(round.name)} — ${escapeHtml(round.courseName || '')}</h3><div class="scorecard-wrap"><table><thead><tr><th>Player</th>${header}<th>Gross</th><th>Net</th><th>Thru</th></tr></thead><tbody>${rows}</tbody></table></div>`;
     }
@@ -423,9 +669,9 @@
 
     function calculateSkins(roundId){
       const players = playersArray();
-      return Array.from({length:holeCount},(_,i)=>{
+      return Array.from({length:holeCountFor(roundId)},(_,i)=>{
         const h=i+1;
-        const scored = players.map(p => { const gross=getScore(roundId,p.id,h); return gross ? {player:p, net:gross-strokesForHole(p,h)} : null; }).filter(Boolean);
+        const scored = players.map(p => { const gross=getScore(roundId,p.id,h); return gross ? {player:p, net:gross-strokesForHole(roundId,p,h)} : null; }).filter(Boolean);
         if(!scored.length) return {hole:h, winner:null, winningScore:null, status:'No scores'};
         const low = Math.min(...scored.map(s=>s.net));
         const winners = scored.filter(s=>s.net===low);
