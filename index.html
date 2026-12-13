@@ -93,6 +93,7 @@
         <button class="tab-button" data-tab="sidegames">💵 Skins</button>
         <button class="tab-button" data-tab="expenses">💰 Expenses</button>
         <button class="tab-button" data-tab="chat">💬 Chat</button>
+        <button class="tab-button" data-tab="management" data-admin hidden>Data Management</button>
       </nav>
 
       <section id="home" class="tab-content active">
@@ -209,9 +210,12 @@
         </div>
       </section>
 
-      <div class="section" style="text-align:center;border-top:1px solid #e3e8ef;padding-top:20px;">
-        <button class="secondary" data-admin onclick="clearAllData()">Reset All Data</button>
-      </div>
+      <section id="management" class="tab-content" data-admin hidden>
+        <h2>Data Management</h2><p style="margin-bottom:16px">Back up your tournament before each session. Accounts and security rules are not included.</p>
+        <div class="card" style="margin-bottom:16px"><h3>Backup & restore</h3><p id="backupStatus" class="mini"></p><br><button onclick="manageExport()">Export tournament backup</button><br><br><label for="restoreFile">Restore from JSON (replaces tournament data)</label><input id="restoreFile" type="file" accept=".json,application/json"><br><br><button onclick="manageRestore()">Review & restore backup</button></div>
+        <div class="card red-border"><h3>Reset scores only</h3><p>Preserves golfers, draft, courses, lineups, expenses and chat. Stop scoring on all devices first.</p><br><label for="resetSession">Session</label><select id="resetSession"></select><br><br><button class="delete" onclick="manageReset(false)">Reset selected session scores</button> <button class="delete" onclick="manageReset(true)">Reset all scores</button></div>
+        <div class="card" style="margin-top:16px"><h3>Lineup changes</h3><p>Use Matchups to unlock a lineup after its scores have been cleared.</p></div><p id="managementMessage" role="status" style="margin-top:16px"></p>
+      </section>
     </main>
   </div>
 
@@ -235,7 +239,7 @@
 
     const app = initializeApp(firebaseConfig);
     const db = getDatabase(app);
-    Object.assign(window, { db, ref, set, push, onValue, remove, update });
+    Object.assign(window, { db, ref, set, push, onValue, remove, update, get });
     const auth = getAuth(app);
     const login = document.getElementById('loginPanel');
     const message = document.getElementById('loginMessage');
@@ -473,6 +477,7 @@
       document.querySelectorAll('.tab-button').forEach(b => b.classList.remove('active'));
       $(tabName).classList.add('active');
       if(btn) btn.classList.add('active');
+      if(tabName === 'management') renderManagement();
       if(tabName === 'matchups') renderMatchups();
       if(tabName === 'scoring') renderScorecard();
       if(tabName === 'leaderboard') renderLeaderboards();
@@ -512,13 +517,13 @@
 
     function renderAll(){
       renderTrip(); renderStats(); renderTeams(); renderCourses(); renderRounds(); renderSelects();
-      renderScorecard(); renderLeaderboards(); renderSkinsBoard(); renderExpenses(); renderComments(); renderCurrentMatches(); renderMatchups(); applyRole();
+      renderScorecard(); renderLeaderboards(); renderSkinsBoard(); renderExpenses(); renderComments(); renderCurrentMatches(); renderMatchups(); renderManagement(); applyRole();
     }
 
     function write(path, data){ return set(ref(db, path), data); }
     function add(path, data){ return push(ref(db, path), data); }
     function del(path){ return remove(ref(db, path)); }
-    function patch(path, data){ return update(ref(db, path), data); }
+    function patch(path, data){ return update(path ? ref(db, path) : ref(db), data); }
 
     function saveTripData(){ if(window.currentRole !== 'admin') return; patch('trip', { name:$('tripName').value, location:$('location').value, startDate:$('startDate').value, endDate:$('endDate').value }); }
     function saveNotes(){ write('notes', $('tripNotes').value); alert('Notes saved.'); }
@@ -793,12 +798,6 @@
       $('commentsList').innerHTML = comments.length ? comments.map(c=>`<div class="comment-item"><b>${escapeHtml(c.author)}</b><div>${escapeHtml(c.text)}</div><div class="mini">${escapeHtml(c.timestamp || '')}</div></div>`).join('') : '<div class="empty">No comments yet.</div>';
     }
 
-    function clearAllData(){
-      if(confirm('Delete all tournament data?')) ['trip','notes','teams','courses','rounds','scores','expenses','comments'].forEach(path=>del(path));
-    }
-    window.clearAllData=clearAllData;
-
-
     function teamName(t){return t==='blue'?(state.trip.blueName||'Team Welna'):t==='red'?(state.trip.redName||'Team Werler'):'Undrafted';}
     const sessionDefs=[['2027-bestball','Friday AM — Best Ball','2027-deacons-am','bestball',true],['2027-combined','Friday PM — Combined Score','2027-deacons-pm','combined',true],['2027-scramble','Saturday AM — Scramble','2027-woods','scramble',false],['2027-singles','Saturday PM — Singles','2027-marsh-lakes','singles',true]];
     let selectedSession=sessionDefs[0][0], matchBusy=false;
@@ -840,7 +839,7 @@
     function competitionReady(r){return r?.competition&&r.lineupLocked&&state.trip.draftLocked&&validLineup(r);}
     let mobileRound='',mobileGroup=0,mobileHole=1,mobileBusy=false;
     const localDrafts={};
-    function draftKey(id,g,h){return 'nisswa-score:'+($('accountLabel').textContent||'')+':'+id+':'+g+':'+h;}
+    function draftKey(id,g,h){return 'nisswa-score:'+($('accountLabel').textContent||'')+':'+(state.trip.scoreEpoch||'initial')+':'+id+':'+g+':'+h;}
     function readDraft(key){try{return JSON.parse(localStorage.getItem(key))||localDrafts[key]||{};}catch(e){return localDrafts[key]||{};}}
     function storeDraft(key,v){localDrafts[key]=v;try{localStorage.setItem(key,JSON.stringify(v));}catch(e){}}
     function clearDraft(key){delete localDrafts[key];try{localStorage.removeItem(key);}catch(e){}}
@@ -850,6 +849,60 @@
     function changeMobile(k,d){const key=draftKey(mobileRound,mobileGroup,mobileHole),v=readDraft(key),base=v[k]??(getScore(mobileRound,k,mobileHole)||roundCard(mobileRound).pars[mobileHole-1]);v[k]=Math.max(1,Math.min(30,base+d));storeDraft(key,v);renderScorecard();}
     async function saveMobile(){if(mobileBusy||!window.currentRole)return;const id=mobileRound,g=mobileGroup,h=mobileHole,r=state.rounds[id];if(!competitionReady(r))return;const key=draftKey(id,g,h),v=readDraft(key),changes={};for(const e of mobileEntries(id,g)){v[e.k]=v[e.k]??(getScore(id,e.k,h)||roundCard(id).pars[h-1]);changes[e.k+'/h'+h]=v[e.k];}storeDraft(key,v);mobileBusy=true;renderScorecard();try{await patch('scores/'+id,changes);clearDraft(key);if(mobileRound===id&&mobileGroup===g&&mobileHole===h)mobileHole=Math.min(h+1,holeCountFor(id));}catch(e){alert('Not saved to server. Draft retained on this device: '+e.message);}finally{mobileBusy=false;renderScorecard();}}
     function renderMobile(id){const r=state.rounds[id];if(mobileRound!==id){mobileRound=id;mobileGroup=0;mobileHole=1;}if(!competitionReady(r)){$('scorecard').innerHTML='<div class="empty">Finalize the draft and session lineup before scoring.</div>';return;}const n=holeCountFor(id),h=mobileHole,g=mobileGroup,entries=mobileEntries(id,g),key=draftKey(id,g,h),v=readDraft(key),indices=r.format==='singles'?[g*2,g*2+1]:[g];const pending=indices.some(i=>!matchHandicaps(id,i));$('scorecard').innerHTML=`<div class="mobile-card"><label>Foursome</label><select onchange="mobileGroupChange(this.value)" ${mobileBusy?'disabled':''}>${Array.from({length:4},(_,i)=>`<option value="${i}" ${i===g?'selected':''}>Group ${i+1} — ${escapeHtml(mobileEntries(id,i).map(e=>e.name).join(' / '))}</option>`).join('')}</select><p class="mini" style="margin:12px 0">${pending?'Rating pending — gross scores only.':'Testing only — course data and allowances not yet certified.'}</p>${indices.map(i=>`<div class="card">Match ${i+1}: <b>${escapeHtml(matchResult(id,i).label)}</b> · Thru ${matchResult(id,i).thru}</div>`).join('')}<div class="hole-nav"><button onclick="mobileNavigate(${h-1})" ${h===1||mobileBusy?'disabled':''}>◀</button><div><h3>Hole ${h} / ${n}</h3>Par ${roundCard(id).pars[h-1]} · SI ${roundCard(id).handicapIndexes[h-1]}</div><button onclick="mobileNavigate(${h+1})" ${h===n||mobileBusy?'disabled':''}>▶</button></div>${['blue','red'].map(t=>`<div class="team-box ${t==='red'?'red':''}"><b>${escapeHtml(teamName(t))}</b>${entries.filter(e=>e.t===t).map(e=>{const ph=matchHandicaps(id,e.i),s=ph?matchStroke(id,ph[e.k],h):null;return `<div class="mobile-player"><div><b>${escapeHtml(e.name)}</b><div class="mini">${s===null?'Rating pending':'Match strokes: '+s}</div></div><button ${mobileBusy?'disabled':''} onclick="changeMobile('${e.k}',-1)">−</button><strong>${v[e.k]??(getScore(id,e.k,h)||roundCard(id).pars[h-1])}</strong><button ${mobileBusy?'disabled':''} onclick="changeMobile('${e.k}',1)">+</button></div>`;}).join('')}</div>`).join('')}<button class="mobile-save" onclick="saveMobile()" ${mobileBusy?'disabled':''}>${mobileBusy?'Waiting for server…':h===n?'Save final hole':'Save & next hole'}</button><p class="mini">${mobileBusy?'Draft retained locally until acknowledged.':Object.keys(v).length?'Unsaved local draft':'Saved holes are green; default scores are par until saved.'}</p><div class="hole-grid">${Array.from({length:n},(_,i)=>`<button ${mobileBusy?'disabled':''} style="background:${i+1===h?'#234f8f':entries.every(e=>getScore(id,e.k,i+1)>0)?'#196619':'#6c757d'}" onclick="mobileNavigate(${i+1})">${i+1}</button>`).join('')}</div></div>`;}
+
+
+    const backupKeys=['trip','notes','teams','courses','rounds','scores','expenses','comments'];
+    let managementBusy=false;
+    function renderManagement(){
+      const el=$('resetSession'), old=el.value;
+      el.innerHTML='<option value="">Select session</option>'+roundsArray().map(r=>`<option value="${escapeHtml(r.id)}">${escapeHtml(r.name)}</option>`).join('');
+      if(state.rounds[old])el.value=old;
+      let last='';try{last=localStorage.getItem('nisswa-last-backup')||'';}catch(e){}
+      $('backupStatus').textContent=last?'Last backup download requested on this device: '+new Date(last).toLocaleString():'No backup exported on this device yet.';
+    }
+    async function managementAction(fn){
+      if(window.currentRole!=='admin'||managementBusy||mobileBusy)return;
+      managementBusy=true;const buttons=[...$('management').querySelectorAll('button')];buttons.forEach(b=>b.disabled=true);
+      try{await fn();}catch(e){$('managementMessage').textContent='Operation failed: '+e.message;alert(e.message);}
+      finally{managementBusy=false;buttons.forEach(b=>b.disabled=false);renderManagement();}
+    }
+    async function freshBackup(){
+      const snap=await get(ref(db));const root=snap.val()||{};
+      return {format:'nisswa-classic-backup',version:1,exportedAt:new Date().toISOString(),data:Object.fromEntries(backupKeys.map(k=>[k,root[k]??null]))};
+    }
+    function downloadBackup(backup){
+      const url=URL.createObjectURL(new Blob([JSON.stringify(backup,null,2)],{type:'application/json'}));
+      const a=document.createElement('a');a.href=url;a.download='NisswaClassic-backup-'+backup.exportedAt.replace(/[:.]/g,'-')+'.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+      try{localStorage.setItem('nisswa-last-backup',backup.exportedAt);}catch(e){}
+    }
+    function manageExport(){managementAction(async()=>{downloadBackup(await freshBackup());$('managementMessage').textContent='Backup download requested. Verify the JSON file in Downloads.';});}
+    function validateBackup(b){
+      if(b?.format!=='nisswa-classic-backup'||b.version!==1||!b.data||Object.keys(b.data).length!==backupKeys.length||!backupKeys.every(k=>Object.hasOwn(b.data,k)))throw Error('Not a supported Nisswa Classic backup.');
+      for(const k of backupKeys){const v=b.data[k];if(v!==null&&(k==='notes'?typeof v!=='string':typeof v!=='object'||Array.isArray(v)))throw Error('Invalid backup section: '+k);}
+      const walk=v=>{if(v&&typeof v==='object')for(const [k,x] of Object.entries(v)){if(['__proto__','constructor','prototype'].includes(k)||/[.#$\[\]\/\x00-\x1f\x7f]/.test(k))throw Error('Invalid backup key');walk(x);}};walk(b.data);
+      return b.data;
+    }
+    function manageRestore(){managementAction(async()=>{
+      const file=$('restoreFile').files[0];if(!file)throw Error('Select a backup JSON file.');if(file.size>20*1024*1024)throw Error('Backup exceeds 20 MB.');
+      const b=JSON.parse(await file.text()),data=validateBackup(b);
+      if(!confirm('Restore backup dated '+b.exportedAt+'? Golfers: '+Object.keys(data.teams||{}).length+'; sessions: '+Object.keys(data.rounds||{}).length+'. This replaces all eight tournament sections. Stop scoring on all devices first.'))return;
+      downloadBackup(await freshBackup());
+      if(prompt('Verify the safety backup downloaded, then type RESTORE TOURNAMENT to proceed.')!=='RESTORE TOURNAMENT')return;
+      if(window.currentRole!=='admin')return;
+      await patch('',{...data,trip:{...(data.trip||{}),scoreEpoch:crypto.randomUUID()}});
+      $('restoreFile').value='';$('managementMessage').textContent='Tournament restored successfully.';
+    });}
+    function manageReset(all){managementAction(async()=>{
+      const id=$('resetSession').value;if(!all&&!state.rounds[id])throw Error('Select a session first.');
+      const name=all?'all sessions':state.rounds[id].name;
+      if(!confirm('Clear scores for '+name+'? Stop scoring on all devices first.'))return;
+      downloadBackup(await freshBackup());
+      const phrase=all?'RESET ALL SCORES':'RESET SESSION SCORES';
+      if(prompt('Verify the safety backup downloaded, then type '+phrase+' to proceed.')!==phrase)return;
+      if(window.currentRole!=='admin')return;
+      await patch('',{[all?'scores':'scores/'+id]:null,'trip/scoreEpoch':crypto.randomUUID()});
+      $('managementMessage').textContent='Scores cleared for '+name+'. Other tournament records preserved.';
+    });}
 
     function escapeHtml(value){
       return String(value ?? '').replace(/[&<>'"]/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[ch]));
