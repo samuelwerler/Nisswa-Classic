@@ -71,6 +71,8 @@
 .singles-match{border:1px solid #cad2dc;border-radius:12px;overflow:hidden}.singles-match .card{border:0;border-radius:0;padding:12px}.singles-side{padding:10px 12px;border-left:4px solid #234f8f;background:#edf3fc}.singles-side.red{border-left-color:#dc3545;background:#fceef0}.singles-side .mobile-player{padding:6px 0}.singles-side>b{font-size:.85rem;color:#234f8f}.singles-side.red>b{color:#b02a37}
 
     .cup-hero{background:linear-gradient(145deg,#145522,#0d381b);color:white;border-radius:16px;padding:24px 16px;text-align:center;box-shadow:0 5px 18px #0002}.cup-kicker{font-size:.8rem;letter-spacing:.15em;font-weight:800}.cup-score{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:8px;margin:18px 0}.cup-score strong{display:block;font-size:clamp(2.5rem,8vw,5rem);line-height:1.1}.cup-blue{color:#234f8f}.cup-red{color:#b02a37}.cup-hero .cup-blue{color:#c5ddff}.cup-hero .cup-red{color:#ffc9ce}.cup-track{display:flex;height:13px;border-radius:20px;overflow:hidden;background:#d9e1dc;margin:14px 0 8px}.cup-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}.cup-metric{background:#f1f4f7;border-radius:9px;padding:12px 5px;text-align:center;font-size:.8rem}.cup-metric b{display:block;font-size:1.5rem}.cup-projection{margin-top:14px;padding:12px;background:#ffffff18;border-radius:8px}.cup-session{border:1px solid #dce3ea;border-radius:12px;margin:12px 0;overflow:hidden}.cup-session>summary{background:#eef2f6;padding:15px;cursor:pointer;font-weight:800}.cup-session>summary small{display:block;font-weight:500;margin-top:5px}.cup-match{border-top:1px solid #e3e8ef;padding:12px}.cup-match summary{cursor:pointer;list-style:none}.cup-match summary::-webkit-details-marker{display:none}.cup-matchline{display:grid;grid-template-columns:minmax(0,1fr) minmax(65px,auto) minmax(0,1fr);gap:8px;align-items:center;margin:8px 0}.cup-matchline span{overflow-wrap:anywhere}.cup-result{font-weight:800;text-align:center;padding:8px;border-radius:7px;background:#e8edf3}.cup-result.blue{background:#234f8f;color:white}.cup-result.red{background:#b02a37;color:white}.cup-holes{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:4px;margin:12px 0}.cup-hole{text-align:center;font-size:.75rem}.cup-hole b{display:block;border-radius:5px;padding:6px 0;background:#eef2f6}.cup-hole b.blue{background:#234f8f;color:white}.cup-hole b.red{background:#b02a37;color:white}.cup-hole b.tie{background:#d5dce3}.cup-note{font-size:.8rem;margin-top:8px;opacity:.9}.cup-hero .cup-note{color:#e1eee3}
+
+.skin-panel h3{color:#fff;font-size:1.5rem;margin:0 0 12px;letter-spacing:.04em;text-transform:uppercase}.skin-panel.net-panel{background:linear-gradient(135deg,#286447,#173e2e)}.skin-panel .stat-value{font-size:2.5rem}.skin-panel hr{border:0;border-top:1px solid #ffffff45;margin:12px 0}.skin-buyin{margin:12px 0 18px}.it-day{margin:18px 0}.it-event{padding:12px 0;border-top:1px solid #dce3ea}.it-event p{white-space:pre-wrap;overflow-wrap:anywhere;margin:5px 0}.it-lodging{white-space:pre-wrap;overflow-wrap:anywhere}.it-editor{display:grid;gap:10px;margin:12px 0}.it-event a,.it-lodging a{color:#234f8f}
 </style>
 </head>
 <body>
@@ -96,6 +98,7 @@
         <button class="tab-button" data-tab="sidegames">💵 Skins</button>
         <button class="tab-button" data-tab="expenses">💰 Expenses</button>
         <button class="tab-button" data-tab="chat">💬 Chat</button>
+        <button class="tab-button" data-tab="setup" data-admin hidden>Tournament Setup</button>
         <button class="tab-button" data-tab="management" data-admin hidden>Data Management</button>
       </nav>
 
@@ -124,8 +127,12 @@
       </section>
 
       <section id="itinerary" class="tab-content">
+        <h2>Weekend Itinerary</h2><button data-admin onclick="editItinerary()" style="margin-bottom:14px">Edit trip itinerary</button>
+        <div id="itineraryView"></div>
+      </section>
+      <section id="setup" class="tab-content" data-admin hidden>
         <div class="section">
-          <h2>Courses & Itinerary</h2>
+          <h2>Course Setup</h2>
           <button data-admin onclick="importTripCourses()" style="margin-bottom:14px">Load 2027 Trip Scorecards</button>
           <div class="input-row">
             <div><label>Course Name</label><input id="courseName" placeholder="The Pines - Lakes/Woods"></div>
@@ -136,7 +143,7 @@
           <div id="coursesList"></div>
         </div>
         <div class="section">
-          <h2>Rounds</h2>
+          <h2>Rounds</h2><button data-admin onclick="setupSessions()" style="margin-bottom:14px">Create 2027 Sessions</button>
           <div class="input-row">
             <div><label>Round Name</label><input id="roundName" placeholder="Friday Morning"></div>
             <div><label>Course</label><select id="roundCourse"><option value="">Select course</option></select></div>
@@ -475,6 +482,7 @@
     ['tripName','location','startDate','endDate'].forEach(id => document.addEventListener('change', e => { if(e.target.id===id) saveTripData(); }));
 
     function switchTab(tabName, btn){
+      if(['setup','management'].includes(tabName)&&window.currentRole!=='admin')return;
       document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
       document.querySelectorAll('.tab-button').forEach(b => b.classList.remove('active'));
       $(tabName).classList.add('active');
@@ -496,6 +504,7 @@
     };
     function applyRole(){
       const admin = window.currentRole === 'admin';
+      if(!admin && document.querySelector('.tab-content.active[data-admin]')) switchTab('home',document.querySelector('[data-tab=home]'));
       document.querySelectorAll('[data-admin]').forEach(el => el.hidden = !admin);
       ['tripName','location','startDate','endDate','tripNotes'].forEach(id => $(id).disabled = !admin);
     }
@@ -517,8 +526,24 @@
       bind('comments','comments');
     }
 
+
+    function renderItinerary(){
+      const t=state.trip.itinerary||{}, esc=escapeHtml;
+      const directions=a=>a?`<p><a target="_blank" rel="noopener noreferrer" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(a)}">Directions</a></p>`:'';
+      const event=(name,detail)=>`<div class="it-event"><b>${esc(name)}</b><p>${esc(detail||'Details TBD')}</p></div>`;
+      const days=new Map(); const put=(date,html)=>{if(!days.has(date))days.set(date,[]);days.get(date).push(html);};
+      put(t.arrivalDate||'2027-06-03',event('Arrival / check-in',t.arrival)+event('Optional practice round',t.optional));
+      const formats={bestball:'Two-man best ball',combined:'Two-man combined score',scramble:'Two-man scramble',singles:'Singles match play'};
+      sessionDefs.forEach(([id,name,cid,format],i)=>{const r=state.rounds[id],c=state.courses[r?.courseId||cid]||tripCourses[cid]||{};const parsed=Date.parse(c.date||'');const date=Number.isFinite(parsed)?new Date(parsed).toISOString().slice(0,10):i<2?'2027-06-04':'2027-06-05';put(date,event(r?.name||name,`${c.name||r?.courseName||'The Pines — Marsh / Lakes'} • ${format==='scramble'?9:18} holes • ${formats[format]}\n${c.tee||(i<2?'Combo':'Blue')} tees • Tee time: ${c.time||'TBD'}`));});
+      put(t.departureDate||'2027-06-06',event('Departure / checkout',t.departure));
+      $('itineraryView').innerHTML=`<div class="card it-lodging"><h3>Trip lodging</h3><b>${esc(t.lodging||'Property TBD')}</b><p>${esc(t.address||'Address TBD')}</p>${directions(t.address)}<p>${esc(t.notes||'')}</p></div>`+[...days.entries()].sort(([a],[b])=>a.localeCompare(b)).map(([date,events])=>`<div class="card it-day"><h3>${esc(new Date(date+'T12:00:00').toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',year:'numeric'}))}</h3>${events.join('')}</div>`).join('');
+    }
+    async function editItinerary(){if(window.currentRole!=='admin')return;const t=state.trip.itinerary||{};const fields=[['arrivalDate','Arrival date (YYYY-MM-DD)','2027-06-03'],['arrival','Arrival / check-in details',''],['optional','Optional round (course, time, address)',''],['lodging','Lodging name',''],['address','Lodging address',''],['notes','Additional trip notes',''],['departureDate','Departure date (YYYY-MM-DD)','2027-06-06'],['departure','Departure / checkout details','']];const result={};for(const [key,label,def] of fields){const value=prompt(label,t[key]??def);if(value===null)return;if(key.endsWith('Date')&&(!/^\d{4}-\d{2}-\d{2}$/.test(value)||!Number.isFinite(Date.parse(value))))return alert('Enter a valid date in YYYY-MM-DD format.');result[key]=value;}if(result.departureDate<result.arrivalDate)return alert('Departure must be after arrival.');try{await patch('trip',{itinerary:result});}catch(e){alert(e.message);}}
+    async function editCourseSchedule(id){if(window.currentRole!=='admin')return;const c=state.courses[id];if(!c)return;const date=prompt('Course date (YYYY-MM-DD or full date)',c.date||'');if(date===null)return;if(!Number.isFinite(Date.parse(date)))return alert('Enter a valid date.');const time=prompt('Tee time',c.time||'TBD');if(time===null)return;try{await patch('courses/'+id,{date,time});}catch(e){alert(e.message);}}
+    window.editItinerary=editItinerary;window.editCourseSchedule=editCourseSchedule;
+
     function renderAll(){
-      renderTrip(); renderStats(); renderTeams(); renderCourses(); renderRounds(); renderSelects();
+      renderTrip(); renderItinerary(); renderStats(); renderTeams(); renderCourses(); renderRounds(); renderSelects();
       renderScorecard(); renderLeaderboards(); renderSkinsBoard(); renderExpenses(); renderComments(); renderCurrentMatches(); renderMatchups(); renderManagement(); applyRole();
     }
 
@@ -612,7 +637,7 @@
 
     function renderCourses(){
       const courses = Object.entries(state.courses || {}).sort(([a],[b]) => (Object.keys(tripCourses).indexOf(a)+1)-(Object.keys(tripCourses).indexOf(b)+1));
-      $('coursesList').innerHTML = courses.length ? courses.map(([id,c]) => `<div class="course-item"><div><b>${escapeHtml(c.name)}</b><br><span class="mini">📅 ${escapeHtml(c.date)} • ⏰ ${escapeHtml(c.time)} • ${c.pars?.length || 18} holes • Par ${c.pars?.reduce((a,b)=>a+b,0) || 72} • ${escapeHtml(c.tee||tripCourses[id]?.tee||"Tee not set")} • ${c.rating!=null&&c.slope!=null?`${c.rating} / ${c.slope}`:"Rating pending"}${c.provisionalIndexes?" • Provisional stroke indexes":""}</span></div><button data-admin onclick="editRating('${id}')">Edit Rating</button><button class="delete" data-admin onclick="removeCourse('${id}')">Delete</button></div>`).join('') : '<div class="empty">No courses scheduled yet.</div>';
+      $('coursesList').innerHTML = courses.length ? courses.map(([id,c]) => `<div class="course-item"><div><b>${escapeHtml(c.name)}</b><br><span class="mini">📅 ${escapeHtml(c.date)} • ⏰ ${escapeHtml(c.time)} • ${c.pars?.length || 18} holes • Par ${c.pars?.reduce((a,b)=>a+b,0) || 72} • ${escapeHtml(c.tee||tripCourses[id]?.tee||"Tee not set")} • ${c.rating!=null&&c.slope!=null?`${c.rating} / ${c.slope}`:"Rating pending"}${c.provisionalIndexes?" • Provisional stroke indexes":""}</span></div><button data-admin onclick="editCourseSchedule('${id}')">Edit Schedule</button><button data-admin onclick="editRating('${id}')">Edit Rating</button><button class="delete" data-admin onclick="removeCourse('${id}')">Delete</button></div>`).join('') : '<div class="empty">No courses scheduled yet.</div>';
     }
 
     function addRound(){
@@ -758,7 +783,7 @@
       const el=$('skinsBoard'),opened=new Set([...el.querySelectorAll('details[open]')].map(x=>x.dataset.skin));const s=weekendSkins(),buyin=Math.max(0,Number(state.trip.skinsBuyin)||0),pool=Math.round(buyin*100)*8,money=c=>'$'+(c/100).toFixed(2),final=s.gross.processed===54&&s.net.processed===54;
       const gp=skinsPayout(pool,s.gross,s.players),np=skinsPayout(pool,s.net,s.players);
       const leaders=s.players.map(p=>({p,g:s.gross.wins[p.id],n:s.net.wins[p.id],pay:gp[p.id]+np[p.id]})).sort((a,b)=>b.pay-a.pay||(b.g+b.n)-(a.g+a.n)||a.p.name.localeCompare(b.p.name));
-      el.innerHTML=`<div class="card"><h3>Weekend Skins</h3><div class="stat-value">${money(pool*2)}</div><p>16 golfers × ${money(Math.round(buyin*100))} • 54 eligible holes • 50/50 split</p><button data-admin onclick="editSkinsBuyin()">Set weekend buy-in</button><div class="grid two">${['gross','net'].map(t=>`<div class="stat-card"><h3>${t==='gross'?'Gross':'Net'} skins</h3><div class="stat-value">${s[t].carry}</div><div class="stat-label">Current carryover</div><p>${money(pool)} pot • ${s[t].awarded} awarded • ${s[t].processed}/54 settled</p>${s[t].processed===54?(s[t].awarded?'Final payouts include remaining carryover.':'No winners — category refunded.'):'Awaiting scores in session order.'}</div>`).join('')}</div></div><h3>Weekend leaderboard — ${final?'Final settlement':'Estimated payouts'}</h3><p class="mini">Estimates use 54 units per category. Final payouts redistribute unclaimed units or refund a category with no winners. Net uses 100% individual course handicap.</p><div class="scorecard-wrap"><table><thead><tr><th>Golfer</th><th>Gross units</th><th>Net units</th><th>Total payout</th></tr></thead><tbody>${leaders.map(x=>`<tr><td>${escapeHtml(x.p.name)}</td><td>${x.g}</td><td>${x.n}</td><td>${money(x.pay)}</td></tr>`).join('')}</tbody></table></div>${sessionDefs.filter(d=>d[4]).map(([id,name])=>`<details class="card" data-skin="${id}" ${opened.has(id)?'open':''}><summary><b>${escapeHtml(name)}</b></summary><div class="scorecard-wrap"><table><thead><tr><th>Hole</th><th>Gross</th><th>Net</th></tr></thead><tbody>${s.gross.rows.filter(r=>r.id===id).map((g,i)=>{const n=s.net.rows.filter(r=>r.id===id)[i];const cell=r=>r.winner?`${escapeHtml(r.winner.name)} • ${r.low} • ${r.units} skin${r.units===1?'':'s'}`:r.status+(r.carry!==null?` (${r.carry})`:'');return `<tr><td>${g.h}</td><td>${cell(g)}</td><td>${cell(n)}</td></tr>`;}).join('')}</tbody></table></div></details>`).join('')}`;
+      el.innerHTML=`<div class="card"><h3>Weekend Skins</h3><div class="stat-value">${money(pool*2)}</div><p>16 golfers × ${money(Math.round(buyin*100))} • 54 eligible holes • 50/50 split</p><button class="skin-buyin" data-admin onclick="editSkinsBuyin()">Set weekend buy-in</button><div class="grid two">${['gross','net'].map(t=>`<div class="stat-card skin-panel ${t==='net'?'net-panel':''}"><h3>${t==='gross'?'Gross':'Net'} skins</h3><div class="stat-label">Current carryover</div><div class="stat-value">${s[t].carry}</div><hr><div style="font-size:1.5rem;font-weight:800">${money(pool)}</div><div class="stat-label">Prize pool</div><p style="margin:8px 0">${s[t].awarded} awarded • ${s[t].processed}/54 settled</p>${s[t].processed===54?(s[t].awarded?'Final payouts include remaining carryover.':'No winners — category refunded.'):'Awaiting scores in session order.'}</div>`).join('')}</div></div><h3>Weekend leaderboard — ${final?'Final settlement':'Estimated payouts'}</h3><p class="mini">Estimates use 54 units per category. Final payouts redistribute unclaimed units or refund a category with no winners. Net uses 100% individual course handicap.</p><div class="scorecard-wrap"><table><thead><tr><th>Golfer</th><th>Gross units</th><th>Net units</th><th>Total payout</th></tr></thead><tbody>${leaders.map(x=>`<tr><td>${escapeHtml(x.p.name)}</td><td>${x.g}</td><td>${x.n}</td><td>${money(x.pay)}</td></tr>`).join('')}</tbody></table></div>${sessionDefs.filter(d=>d[4]).map(([id,name])=>`<details class="card" data-skin="${id}" ${opened.has(id)?'open':''}><summary><b>${escapeHtml(name)}</b></summary><div class="scorecard-wrap"><table><thead><tr><th>Hole</th><th>Gross</th><th>Net</th></tr></thead><tbody>${s.gross.rows.filter(r=>r.id===id).map((g,i)=>{const n=s.net.rows.filter(r=>r.id===id)[i];const cell=r=>r.winner?`${escapeHtml(r.winner.name)} • ${r.low} • ${r.units} skin${r.units===1?'':'s'}`:r.status+(r.carry!==null?` (${r.carry})`:'');return `<tr><td>${g.h}</td><td>${cell(g)}</td><td>${cell(n)}</td></tr>`;}).join('')}</tbody></table></div></details>`).join('')}`;
     }
 
     function calculateTeamCup(){const c=cupSummary(cupSessions());return {blue:c.blue,red:c.red};}
@@ -836,7 +861,7 @@
       let best=null,cost=Infinity;for(let k=0;k<(method==='random'?1:4000);k++){const x=shuffled(blue),y=shuffled(red),rows=[];let c=0;for(let i=0;i<8;i+=size){const a=x.slice(i,i+size),b=y.slice(i,i+size);rows.push({blue:a.map(p=>p.id),red:b.map(p=>p.id)});c+=Math.abs(strength(a)-strength(b));if(method==='rotational'){if(size===2)c+=100*(repeats(a[0].id,a[1].id,true)+repeats(b[0].id,b[1].id,true));for(const p of a)for(const q of b)c+=100*repeats(p.id,q.id,false);}}if(c<cost){cost=c;best=rows;}}
       if(confirm('Replace this session lineup?'))await patch('rounds/'+selectedSession,{lineup:best,pairingMethod:method});});}
     function renderMatchups(){const r=state.rounds[selectedSession], admin=window.currentRole==='admin', editable=admin&&state.trip.draftLocked&&r&&!r.lineupLocked;
-      $('matchSetup').innerHTML=`<div class="input-row"><button data-admin onclick="setupSessions()">Create 2027 Sessions</button><button data-admin class="secondary" onclick="editTeamNames()">Edit Team Names</button><button data-admin onclick="editAllowances()">Handicap Allowances</button><div><label>Session</label><select onchange="selectSession(this.value)">${sessionDefs.map(d=>`<option value="${d[0]}" ${d[0]===selectedSession?'selected':''}>${escapeHtml(d[1])}</option>`).join('')}</select></div></div>`;
+      $('matchSetup').innerHTML=`<div class="input-row"><button data-admin class="secondary" onclick="editTeamNames()">Edit Team Names</button><button data-admin onclick="editAllowances()">Handicap Allowances</button><div><label>Session</label><select onchange="selectSession(this.value)">${sessionDefs.map(d=>`<option value="${d[0]}" ${d[0]===selectedSession?'selected':''}>${escapeHtml(d[1])}</option>`).join('')}</select></div></div>`;
       if(!r){$('matchBoard').innerHTML='<div class="empty">Create tournament sessions to begin.</div>';return;}
       const rows=lineup(r);$('matchBoard').innerHTML=`<div class="card"><b>${escapeHtml(r.name)}</b> • ${holeCountFor(selectedSession)} holes • ${rows.length} points • ${r.lineupLocked?'Locked':'Open'}<p class="mini">${!state.trip.draftLocked?'Lock the team draft before assigning matchups.':'Balanced and rotational methods use course handicaps when available, otherwise Handicap Index estimates.'}</p>${editable?'<div class="input-row"><button onclick="generateLineup(\'balanced\')">Balanced</button><button onclick="generateLineup(\'random\')">Random</button><button onclick="generateLineup(\'rotational\')">Rotational</button></div>':''}<button data-admin onclick="lockLineup()">${r.lineupLocked?'Unlock lineup':'Lock lineup'}</button></div>`+rows.map((m,i)=>`<div class="card" style="margin-top:12px"><h3>Match ${i+1}</h3><div class="grid two">${['blue','red'].map(t=>`<div class="team-box ${t==='red'?'red':''}"><b>${escapeHtml(teamName(t))}</b>${m[t].map((id,j)=>editable?`<select style="margin-top:8px" onchange="setSlot(${i},'${t}',${j},this.value)"><option value="">Select golfer</option>${playersArray().filter(p=>p.team===t).map(p=>`<option value="${p.id}" ${p.id===id?'selected':''} ${p.id!==id&&rows.some(x=>x[t].includes(p.id))?'disabled':''}>${escapeHtml(p.name)} (${p.handicap})</option>`).join('')}</select>`:`<p>${escapeHtml(state.teams[id]?.name||'Unassigned')}</p>`).join('')}</div>`).join('')}</div></div>`).join('');}
     Object.assign(window,{editTeamNames,setupSessions,selectSession,setSlot,lockLineup,generateLineup});
