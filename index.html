@@ -213,9 +213,9 @@
       <section id="chat" class="tab-content">
         <div class="section">
           <h2>Group Chat</h2>
-          <div class="input-row"><div><label>Your Name</label><input id="commentAuthor"></div></div>
+          <div class="input-row"><div><label>Your Name</label><input id="commentAuthor" readonly placeholder="Link your golfer account to post"></div></div>
           <textarea id="commentText" rows="4" placeholder="Trash talk encouraged..."></textarea><br><br>
-          <button onclick="addComment()">Post Comment</button>
+          <button id="postComment" onclick="addComment()">Post Comment</button>
           <h3>Recent Comments</h3>
           <div id="commentsList"></div>
         </div>
@@ -505,7 +505,7 @@
       window.currentRole = null;
       window.currentUser = null;
       window.currentPlayerId = null;
-      mobileRound="";mobileGroup=0;mobileHole=1;$("scoreRound").value="";
+      mobileRound="";mobileGroup=0;mobileHole=1;$("scoreRound").value="";$("expensePaidBy").value="";$("expenseAmount").value="";$("commentText").value="";
       window.authorizedAccounts = {};
       Object.keys(state).forEach(key => state[key] = key === 'notes' ? '' : {});
       document.getElementById('tournamentApp').hidden = true;
@@ -562,6 +562,7 @@
     function renderIdentity(){
       const user=window.currentUser, player=state.teams[window.currentPlayerId];
       $('accountLabel').textContent=user ? (player?.name || user.email) + ' • ' + window.currentRole : '';
+      $('commentAuthor').value=player?.name||''; $('postComment').disabled=!user||!player;
       const el=$('userManagement'); if(!el)return;
       if(window.currentRole!=='admin'){el.replaceChildren();return;}
       const accounts=window.authorizedAccounts||{}, players=playersArray();
@@ -696,7 +697,9 @@
       $('scoreRound').innerHTML = ['<option value="">Select round</option>'].concat(roundsArray().map(r=>`<option value="${r.id}">${escapeHtml(r.name)} - ${escapeHtml(r.courseName||'')}</option>`)).join('');
       if(state.rounds[selectedRound]) $('scoreRound').value = selectedRound;
       else {const p=readPosition();if(state.rounds[p.id]) $('scoreRound').value=p.id;}
+      const priorPayer=$('expensePaidBy').value;
       $('expensePaidBy').innerHTML = ['<option value="">Who paid?</option>'].concat(playersArray().map(p=>`<option value="${p.id}">${escapeHtml(p.name)}</option>`)).join('');
+      $('expensePaidBy').value=state.teams[priorPayer]?priorPayer:state.teams[window.currentPlayerId]?window.currentPlayerId:'';
     }
 
     function courseHandicap(roundId, player){
@@ -830,8 +833,8 @@
 
     function addExpense(){
       const category=$('expenseCategory').value, amount=parseFloat($('expenseAmount').value), paidById=$('expensePaidBy').value;
-      if(!category || Number.isNaN(amount) || !paidById) return alert('Fill in all expense fields.');
-      add('expenses', {category, amount, paidById, paidByName: state.teams[paidById]?.name || 'Unknown', timestamp: new Date().toLocaleString()}).then(()=>$('expenseAmount').value='');
+      if(!category || !Number.isFinite(amount) || amount<=0 || !state.teams[paidById]) return alert('Fill in all expense fields.');
+      add('expenses', {category, amount, paidById, paidByName: state.teams[paidById]?.name || 'Unknown', timestamp: new Date().toLocaleString()}).then(()=>{ $('expenseAmount').value=''; $('expensePaidBy').value=state.teams[window.currentPlayerId]?window.currentPlayerId:''; }).catch(e=>alert(e.message));
     }
     function removeExpense(id){ del(`expenses/${id}`); }
     window.addExpense=addExpense; window.removeExpense=removeExpense;
@@ -842,6 +845,8 @@
       const playerCount = playersArray().length;
       $('expenseStats').innerHTML = `<div class="stat-card"><div class="stat-value">${dollars(total)}</div><div class="stat-label">Total</div></div><div class="stat-card"><div class="stat-value">${dollars(playerCount ? total/playerCount : 0)}</div><div class="stat-label">Per Person</div></div><div class="stat-card"><div class="stat-value">${dollars(expenses.length ? Math.max(...expenses.map(e=>Number(e.amount||0))) : 0)}</div><div class="stat-label">Largest</div></div>`;
       $('expensesList').innerHTML = expenses.length ? expenses.map(e=>`<div class="expense-item"><div><b>${escapeHtml(e.category)}</b><br><span class="mini">Paid by ${escapeHtml(e.paidByName)} • ${escapeHtml(e.timestamp || '')}</span></div><div><b>${dollars(e.amount)}</b></div><button class="delete" onclick="removeExpense('${e.id}')">Delete</button></div>`).join('') : '<div class="empty">No expenses recorded.</div>';
+      const me=state.teams[window.currentPlayerId];
+      if(me){const paid=expenses.filter(e=>e.paidById===window.currentPlayerId).reduce((sum,e)=>sum+Number(e.amount||0),0), balance=paid-total/playerCount; $('expenseStats').insertAdjacentHTML('beforeend',`<div class="stat-card"><div class="stat-value">${dollars(Math.abs(balance))}</div><div class="stat-label">${Math.abs(balance)<0.005?'Your balance · settled':balance>0?'You are owed':'You owe'}</div><div class="mini">You paid ${dollars(paid)}</div></div>`);}
       renderSettlements(expenses);
     }
 
@@ -859,15 +864,16 @@
     }
 
     function addComment(){
-      const author=$('commentAuthor').value.trim(), text=$('commentText').value.trim();
-      if(!author || !text) return alert('Enter your name and comment.');
-      add('comments', {author,text,timestamp:new Date().toLocaleString()}).then(()=>$('commentText').value='');
+      const player=state.teams[window.currentPlayerId], text=$('commentText').value.trim();
+      if(!window.currentUser || !player) return alert('Ask an administrator to link your golfer account.');
+      if(!text) return alert('Enter a comment.');
+      add('comments', {author:player.name,playerId:window.currentPlayerId,text,timestamp:new Date().toLocaleString()}).then(()=>$('commentText').value='').catch(e=>alert(e.message));
     }
     window.addComment=addComment;
 
     function renderComments(){
       const comments = Object.values(state.comments||{}).reverse();
-      $('commentsList').innerHTML = comments.length ? comments.map(c=>`<div class="comment-item"><b>${escapeHtml(c.author)}</b><div>${escapeHtml(c.text)}</div><div class="mini">${escapeHtml(c.timestamp || '')}</div></div>`).join('') : '<div class="empty">No comments yet.</div>';
+      $('commentsList').innerHTML = comments.length ? comments.map(c=>`<div class="comment-item"><b>${escapeHtml(c.author)}${c.playerId&&c.playerId===window.currentPlayerId?' (You)':''}</b><div>${escapeHtml(c.text)}</div><div class="mini">${escapeHtml(c.timestamp || '')}</div></div>`).join('') : '<div class="empty">No comments yet.</div>';
     }
 
     function teamName(t){return t==='blue'?(state.trip.blueName||'Team Welna'):t==='red'?(state.trip.redName||'Team Werler'):'Undrafted';}
