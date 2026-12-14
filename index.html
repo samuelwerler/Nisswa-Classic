@@ -73,7 +73,9 @@
     .cup-hero{background:linear-gradient(145deg,#145522,#0d381b);color:white;border-radius:16px;padding:24px 16px;text-align:center;box-shadow:0 5px 18px #0002}.cup-kicker{font-size:.8rem;letter-spacing:.15em;font-weight:800}.cup-score{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:8px;margin:18px 0}.cup-score strong{display:block;font-size:clamp(2.5rem,8vw,5rem);line-height:1.1}.cup-blue{color:#234f8f}.cup-red{color:#b02a37}.cup-hero .cup-blue{color:#c5ddff}.cup-hero .cup-red{color:#ffc9ce}.cup-track{display:flex;height:13px;border-radius:20px;overflow:hidden;background:#d9e1dc;margin:14px 0 8px}.cup-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}.cup-metric{background:#f1f4f7;border-radius:9px;padding:12px 5px;text-align:center;font-size:.8rem}.cup-metric b{display:block;font-size:1.5rem}.cup-projection{margin-top:14px;padding:12px;background:#ffffff18;border-radius:8px}.cup-session{border:1px solid #dce3ea;border-radius:12px;margin:12px 0;overflow:hidden}.cup-session>summary{background:#eef2f6;padding:15px;cursor:pointer;font-weight:800}.cup-session>summary small{display:block;font-weight:500;margin-top:5px}.cup-match{border-top:1px solid #e3e8ef;padding:12px}.cup-match summary{cursor:pointer;list-style:none}.cup-match summary::-webkit-details-marker{display:none}.cup-matchline{display:grid;grid-template-columns:minmax(0,1fr) minmax(65px,auto) minmax(0,1fr);gap:8px;align-items:center;margin:8px 0}.cup-matchline span{overflow-wrap:anywhere}.cup-result{font-weight:800;text-align:center;padding:8px;border-radius:7px;background:#e8edf3}.cup-result.blue{background:#234f8f;color:white}.cup-result.red{background:#b02a37;color:white}.cup-holes{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:4px;margin:12px 0}.cup-hole{text-align:center;font-size:.75rem}.cup-hole b{display:block;border-radius:5px;padding:6px 0;background:#eef2f6}.cup-hole b.blue{background:#234f8f;color:white}.cup-hole b.red{background:#b02a37;color:white}.cup-hole b.tie{background:#d5dce3}.cup-note{font-size:.8rem;margin-top:8px;opacity:.9}.cup-hero .cup-note{color:#e1eee3}
 
 .skin-panel h3{color:#fff;font-size:1.5rem;margin:0 0 12px;letter-spacing:.04em;text-transform:uppercase}.skin-panel.net-panel{background:linear-gradient(135deg,#286447,#173e2e)}.skin-panel .stat-value{font-size:2.5rem}.skin-panel hr{border:0;border-top:1px solid #ffffff45;margin:12px 0}.skin-buyin{margin:12px 0 18px}.it-day{margin:18px 0}.it-event{padding:12px 0;border-top:1px solid #dce3ea}.it-event p{white-space:pre-wrap;overflow-wrap:anywhere;margin:5px 0}.it-lodging{white-space:pre-wrap;overflow-wrap:anywhere}.it-editor{display:grid;gap:10px;margin:12px 0}.it-event a,.it-lodging a{color:#234f8f}
-.personal-blue{background:#edf4ff!important;outline:2px solid #9bbce5;outline-offset:-2px}.personal-red{background:#fff0f0!important;outline:2px solid #e5aaaa;outline-offset:-2px}.you-tag{font-size:.75rem;font-weight:700;margin-left:6px;color:#526477}.personal-it{margin-top:8px;padding:10px;border-radius:8px;background:#edf5ed}.tee-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}.tee-row input{width:auto}</style>
+.personal-blue{background:#edf4ff!important;outline:2px solid #9bbce5;outline-offset:-2px}.personal-red{background:#fff0f0!important;outline:2px solid #e5aaaa;outline-offset:-2px}.you-tag{font-size:.75rem;font-weight:700;margin-left:6px;color:#526477}.personal-it{margin-top:8px;padding:10px;border-radius:8px;background:#edf5ed}.tee-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}.tee-row input{width:auto}
+.my-hero{padding:22px;border-radius:14px;background:#164b32;color:white;margin-bottom:16px}.my-hero.red{background:#8b3038}.my-hero.blue{background:#254d83}.my-hero h2{color:white;margin:0 0 6px}.my-kicker{font-size:.75rem;letter-spacing:2px;text-transform:uppercase;opacity:.85}.my-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:12px 0 20px}.my-metric{border:1px solid #dce5df;border-radius:12px;padding:15px;text-align:center;background:#fff}.my-metric strong{display:block;font-size:1.65rem;color:#196619}.my-metric span{font-size:.8rem;color:#53635a}.my-match{border:1px solid #dce5df;border-radius:12px;padding:14px;margin:10px 0}.my-match h3{margin:0 0 8px}.my-time{font-size:1.7rem;font-weight:800;color:#196619}.my-status{font-weight:700;margin:8px 0}.my-match button{margin-top:8px}.my-hero p{margin-top:6px}@media(max-width:650px){.my-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.my-metric{padding:12px}.my-metric strong{font-size:1.4rem}}
+</style>
 </head>
 <body>
   <div class="sync" id="syncStatus">🔄 Connecting...</div>
@@ -90,6 +92,7 @@
     <main class="content"><div style="display:flex;justify-content:flex-end;gap:12px;align-items:center;margin-bottom:12px"><span id="accountLabel"></span><button id="logoutButton" class="secondary">Sign out</button></div>
       <nav class="tabs">
         <button class="tab-button active" data-tab="home">🏠 Home</button>
+        <button class="tab-button" data-tab="myTournament">⛳ My Tournament</button>
         <button class="tab-button" data-tab="itinerary">📅 Itinerary</button>
         <button class="tab-button" data-tab="teams">👥 Teams</button>
         <button class="tab-button" data-tab="matchups">⚔ Matchups</button>
@@ -102,6 +105,7 @@
         <button class="tab-button" data-tab="management" data-admin hidden>Data Management</button>
       </nav>
 
+      <section id="myTournament" class="tab-content"><div id="myTournamentView"></div></section>
       <section id="home" class="tab-content active">
         <div class="section">
           <div id="homeStats"></div>
@@ -492,6 +496,7 @@
       document.querySelectorAll('.tab-button').forEach(b => b.classList.remove('active'));
       $(tabName).classList.add('active');
       if(btn) btn.classList.add('active');
+      if(tabName === 'myTournament') renderMyTournament();
       if(tabName === 'management') renderManagement();
       if(tabName === 'matchups') renderMatchups();
       if(tabName === 'scoring') renderScorecard();
@@ -563,9 +568,41 @@
     async function editCourseSchedule(id){if(window.currentRole!=='admin')return;const c=state.courses[id];if(!c)return;const date=prompt('Course date (YYYY-MM-DD or full date)',c.date||'');if(date===null)return;if(!Number.isFinite(Date.parse(date)))return alert('Enter a valid date.');const time=prompt('Tee time',c.time||'TBD');if(time===null)return;try{await patch('courses/'+id,{date,time});}catch(e){alert(e.message);}}
     window.editItinerary=editItinerary;window.editCourseSchedule=editCourseSchedule;
 
+
+    function openMyScorecard(id){
+      const r=state.rounds[id],g=ownGroup(r);if(g<0||!competitionReady(r)||mobileBusy)return;
+      const pos=readPosition(),n=holeCountFor(id);let h=1;
+      if(mobileRound===id&&mobileGroup===g)h=mobileHole;
+      else if(pos.id===id&&pos.g===g&&Number.isInteger(pos.h))h=pos.h;
+      else {for(let i=1;i<=n;i++){h=i;if(mobileEntries(id,g).some(e=>!getScore(id,e.k,i)))break;}}
+      $('scoreRound').value=id;mobileRound=id;mobileGroup=g;mobileHole=Math.max(1,Math.min(n,h));savePosition();switchTab('scoring',document.querySelector('[data-tab=scoring]'));
+    }
+    window.openMyScorecard=openMyScorecard;
+    function renderMyTournament(){
+      const host=$('myTournamentView'),pid=window.currentPlayerId,p=state.teams[pid];
+      if(!p){host.innerHTML='<div class="card"><h3>My Tournament</h3><p>Link your account to a golfer through an administrator to see your personal tournament dashboard.</p></div>';return;}
+      const esc=escapeHtml,metric=(v,l)=>`<div class="my-metric"><strong>${esc(String(v))}</strong><span>${esc(l)}</span></div>`;
+      let w=0,l=0,t=0,points=0,holes=0,gross=0,net=0,netHoles=0,birdies=0,pars=0,bogeys=0,worse=0,eagles=0;
+      const matches=sessionDefs.map(([id,name,cid,format])=>{
+        const r=state.rounds[id],c=state.courses[r?.courseId||cid]||{},g=ownGroup(r),ready=competitionReady(r),i=g<0?-1:lineup(r).findIndex(m=>[...m.blue,...m.red].includes(pid));
+        const m=i<0?null:lineup(r)[i],side=m?.blue.includes(pid)?'blue':'red',x=ready&&m?matchResult(id,i):null;
+        const relative=x?(side==='blue'?x.lead:-x.lead):0;
+        if(x?.done){if(relative>0){w++;points++;}else if(relative<0)l++;else{t++;points+=.5;}}
+        if(r&&format!=='scramble'&&Array.isArray(c.pars))for(let h=1;h<=c.pars.length;h++){const score=getScore(id,pid,h);if(!Number.isInteger(score)||score<=0)continue;holes++;gross+=score;const delta=score-c.pars[h-1];if(delta<=-2)eagles++;else if(delta===-1)birdies++;else if(delta===0)pars++;else if(delta===1)bogeys++;else worse++;const si=c.handicapIndexes;if(Array.isArray(si)&&si.length===c.pars.length&&new Set(si).size===si.length&&si.every(v=>Number.isInteger(v)&&v>=1&&v<=si.length)){const strokes=strokesForHole(id,{...p,id:pid},h);if(strokes!==null){net+=score-strokes;netHoles++;}}}
+        const ph=ready&&m?matchHandicaps(id,i):null,key=format==='scramble'?'pair-'+i+'-'+side:pid;
+        const status=!m?'Awaiting assignment':!ready?'Provisional lineup':x?.done?(relative>0?'Won':relative<0?'Lost':'Halved')+(relative?' '+Math.abs(relative)+(holeCountFor(id)-x.thru?' & '+(holeCountFor(id)-x.thru):' UP'):''):x?.label==='Rating pending'?'Rating pending':x?.thru?(relative?Math.abs(relative)+(relative>0?' UP':' DOWN'):'All square')+' · Thru '+x.thru:'Upcoming';
+        return {id,name:r?.name||name,r,c,g,m,x,ready,status,ph:ph?.[key],format};
+      });
+      const next=matches.find(a=>a.m&&a.ready&&!a.x?.done&&a.x?.thru)||matches.find(a=>a.m&&!a.x?.done);
+      const skins=weekendSkins(),pool=Math.round(Math.max(0,Number(state.trip.skinsBuyin)||0)*100)*8,gp=skinsPayout(pool,skins.gross,skins.players),np=skinsPayout(pool,skins.net,skins.players),final=skins.gross.processed===54&&skins.net.processed===54;
+      const expenses=Object.values(state.expenses||{}),paid=expenses.filter(e=>e.paidById===pid).reduce((a,e)=>a+Number(e.amount||0),0),share=expenses.reduce((a,e)=>a+Number(e.amount||0),0)/Math.max(1,playersArray().length),balance=paid-share;
+      const matchCard=a=>`<div class="my-match"><h3>${esc(a.name)}</h3><div class="my-time">${timeLabel(groupTime(a.r,a.g))}</div><p class="mini">${esc(a.c.name||a.r?.courseName||'Course TBD')} · ${esc(a.c.date||'Date TBD')}</p><div class="my-status">${esc(a.status)}</div>${personalItinerary(a.r)}${a.ph!==undefined?`<p class="mini">${a.format==='scramble'?'Pair':'Your'} relative match handicap: ${a.ph}</p>`:''}${a.ready&&a.m?`<button onclick="openMyScorecard('${a.id}')">Open my scorecard</button>`:''}</div>`;
+      host.innerHTML=`<div class="my-hero ${p.team==='red'?'red':p.team==='blue'?'blue':''}"><div class="my-kicker">My Tournament · 2027 Nisswa Classic</div><h2>${esc(p.name)}</h2><p>${esc(p.team==='blue'||p.team==='red'?teamName(p.team):'Undrafted')} · Handicap Index ${esc(String(p.handicap??'TBD'))}</p></div><div class="my-grid">${metric(w+'–'+l+'–'+t,'Record (W–L–T)')}${metric(points.toFixed(1),'Cup points earned')}${metric(skins.gross.wins[pid]||0,'Gross skin units')}${metric(skins.net.wins[pid]||0,'Net skin units')}</div><div class="card"><h3>${next?.x?.thru?'Current match':'Next match'}</h3>${next?matchCard(next):'<p class="mini">No remaining assigned matches. Check the itinerary for trip details.</p>'}</div><div class="card"><h3>My match results</h3>${matches.map(matchCard).join('')}</div><div class="card"><h3>Individual scoring</h3><p class="mini">Recorded individual holes only, including holes after a match ends. Scramble excluded. Net uses full course handicap, not relative match strokes.</p><div class="my-grid">${metric(holes,'Holes recorded')}${metric(holes?gross:'—','Gross strokes')}${metric(netHoles?net:'—','Net strokes ('+netHoles+' holes)')}${metric(holes?(gross/holes).toFixed(2):'—','Gross strokes / hole')}${metric(eagles,'Eagle or better')}${metric(birdies,'Birdies')}${metric(pars,'Pars')}${metric(bogeys,'Bogeys')}${metric(worse,'Double bogey or worse')}</div></div><div class="card"><h3>Weekend finances</h3><div class="my-grid">${metric(dollars(((gp[pid]||0)+(np[pid]||0))/100),final?'Final skins payout':'Estimated skins payout')}${metric(dollars(Math.max(0,Number(state.trip.skinsBuyin)||0)),'Skins buy-in')}${metric(dollars(paid),'Expenses paid')}${metric(dollars(Math.abs(balance)),Math.abs(balance)<.005?'Expense balance · settled':balance>0?'Expenses · owed to you':'Expenses · you owe')}</div><p class="mini">Skins payout is before buy-in; expense balance is separate. Course ratings and allowances remain provisional until verified.</p></div>`;
+    }
+
     function renderAll(){
       renderTrip(); renderItinerary(); renderStats(); renderTeams(); renderCourses(); renderRounds(); renderSelects();
-      renderScorecard(); renderLeaderboards(); renderSkinsBoard(); renderExpenses(); renderComments(); renderCurrentMatches(); renderMatchups(); renderManagement(); renderIdentity(); applyRole();
+      renderScorecard(); renderLeaderboards(); renderSkinsBoard(); renderExpenses(); renderComments(); renderCurrentMatches(); renderMatchups(); renderManagement(); renderIdentity(); renderMyTournament(); applyRole();
     }
 
 
