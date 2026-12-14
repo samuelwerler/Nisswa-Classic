@@ -133,7 +133,8 @@
       </section>
       <section id="setup" class="tab-content" data-admin hidden>
         <div class="section">
-          <h2>Course Setup</h2>
+          <h2>User Management</h2><p class="mini">Link existing approved Firebase accounts to golfers. Account creation and role changes remain in Firebase Console.</p><div id="userManagement"></div><button onclick="loadAccounts()">Refresh accounts</button>
+        </div><div class="section"><h2>Course Setup</h2>
           <button data-admin onclick="importTripCourses()" style="margin-bottom:14px">Load 2027 Trip Scorecards</button>
           <div class="input-row">
             <div><label>Course Name</label><input id="courseName" placeholder="The Pines - Lakes/Woods"></div>
@@ -271,10 +272,13 @@
       if (!user) { setStatus('Sign in required'); return; }
       message.textContent = 'Checking tournament access…';
       try {
-        const role = (await get(ref(db, `authorizedUsers/${user.uid}/role`))).val();
+        const profile = (await get(ref(db, `authorizedUsers/${user.uid}`))).val() || {};
+        const role = profile.role;
         if (token !== generation) return;
         if (!['admin','player'].includes(role)) throw new Error('Not approved');
         window.currentRole = role;
+        window.currentUser = user;
+        window.currentPlayerId = profile.playerId || null;
         document.getElementById('accountLabel').textContent = user.email + ' • ' + role;
         login.hidden = true;
         document.getElementById('tournamentApp').hidden = false;
@@ -499,6 +503,9 @@
     window.stopFirebaseListeners = function(){
       subscriptions.forEach(unsubscribe => unsubscribe()); subscriptions = [];
       window.currentRole = null;
+      window.currentUser = null;
+      window.currentPlayerId = null;
+      window.authorizedAccounts = {};
       Object.keys(state).forEach(key => state[key] = key === 'notes' ? '' : {});
       document.getElementById('tournamentApp').hidden = true;
       renderAll();
@@ -525,6 +532,7 @@
       bind('scores','scores');
       bind('expenses','expenses');
       bind('comments','comments');
+      if(window.currentRole==='admin') loadAccounts();
     }
 
 
@@ -545,8 +553,30 @@
 
     function renderAll(){
       renderTrip(); renderItinerary(); renderStats(); renderTeams(); renderCourses(); renderRounds(); renderSelects();
-      renderScorecard(); renderLeaderboards(); renderSkinsBoard(); renderExpenses(); renderComments(); renderCurrentMatches(); renderMatchups(); renderManagement(); applyRole();
+      renderScorecard(); renderLeaderboards(); renderSkinsBoard(); renderExpenses(); renderComments(); renderCurrentMatches(); renderMatchups(); renderManagement(); renderIdentity(); applyRole();
     }
+
+
+    function renderIdentity(){
+      const user=window.currentUser, player=state.teams[window.currentPlayerId];
+      $('accountLabel').textContent=user ? (player?.name || user.email) + ' • ' + window.currentRole : '';
+      const el=$('userManagement'); if(!el)return;
+      if(window.currentRole!=='admin'){el.replaceChildren();return;}
+      const accounts=window.authorizedAccounts||{}, players=playersArray();
+      el.replaceChildren();
+      const summary=document.createElement('p'); summary.textContent=players.length+' golfers • '+players.filter(p=>Object.values(accounts).some(a=>a.playerId===p.id)).length+' linked';el.append(summary);
+      for(const [uid,a] of Object.entries(accounts)){
+        const row=document.createElement('div');row.className='detail-box';row.style.margin='10px 0';
+        const label=document.createElement('p');label.textContent=(uid===user?.uid?'Your account':uid)+' • '+a.role;row.append(label);
+        const select=document.createElement('select');select.add(new Option('Unlinked',''));
+        for(const p of players){const option=new Option(p.name,p.id);option.disabled=Object.entries(accounts).some(([other,b])=>other!==uid&&b.playerId===p.id);select.add(option);}
+        select.value=players.some(p=>p.id===a.playerId)?a.playerId:'';
+        const btn=document.createElement('button');btn.textContent='Save link';btn.onclick=async()=>{if(window.currentRole!=='admin')return;try{await write('authorizedUsers/'+uid+'/playerId',select.value||null);await loadAccounts();if(uid===window.currentUser?.uid){window.currentPlayerId=select.value||null;renderIdentity();}}catch(e){alert('Link could not be saved. Firebase permission update is required: '+e.message);}};
+        row.append(select,btn);el.append(row);
+      }
+    }
+    async function loadAccounts(){if(window.currentRole!=='admin')return;const uid=window.currentUser?.uid;try{const snap=await get(ref(db,'authorizedUsers'));if(window.currentRole!=='admin'||window.currentUser?.uid!==uid)return;window.authorizedAccounts=snap.val()||{};renderIdentity();}catch(e){console.error(e);}}
+    window.loadAccounts=loadAccounts;
 
     function write(path, data){ return set(ref(db, path), data); }
     function add(path, data){ return push(ref(db, path), data); }
