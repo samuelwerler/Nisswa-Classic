@@ -86,21 +86,20 @@
   </div>
   <div class="container" id="tournamentApp" hidden>
     <header>
-      <h1 id="siteTitle">⛳ Nisswa Classic</h1>
-      <p>Tournament Central • Live Scoring • Skins • Leaderboard</p>
+      <h1 id="siteTitle">Nisswa Classic</h1>
+      <p>Tournament Central • Live Scoring • Skins</p>
     </header>
     <main class="content"><div style="display:flex;justify-content:flex-end;gap:12px;align-items:center;margin-bottom:12px"><span id="accountLabel"></span><button id="logoutButton" class="secondary">Sign out</button></div>
       <nav class="tabs">
-        <button class="tab-button active" data-tab="home">🏠 Home</button>
-        <button class="tab-button" data-tab="myTournament">⛳ My Tournament</button>
-        <button class="tab-button" data-tab="itinerary">📅 Itinerary</button>
-        <button class="tab-button" data-tab="teams">👥 Teams</button>
-        <button class="tab-button" data-tab="matchups">⚔ Matchups</button>
-        <button class="tab-button" data-tab="scoring">⛳ Live Scoring</button>
-        <button class="tab-button" data-tab="leaderboard">🏆 Leaderboard</button>
-        <button class="tab-button" data-tab="sidegames">💵 Skins</button>
-        <button class="tab-button" data-tab="expenses">💰 Expenses</button>
-        <button class="tab-button" data-tab="chat">💬 Chat</button>
+        <button class="tab-button active" data-tab="home">Home</button>
+        <button class="tab-button" data-tab="myTournament">My Tournament</button>
+        <button class="tab-button" data-tab="itinerary">Itinerary</button>
+        <button class="tab-button" data-tab="teams">Teams</button>
+        <button class="tab-button" data-tab="matchups" data-admin hidden>Matchups</button>
+        <button class="tab-button" data-tab="scoring">Live Scoring</button>
+        <button class="tab-button" data-tab="sidegames">Skins</button>
+        <button class="tab-button" data-tab="expenses">Expenses</button>
+        <button class="tab-button" data-tab="chat">Chat</button>
         <button class="tab-button" data-tab="setup" data-admin hidden>Tournament Setup</button>
         <button class="tab-button" data-tab="management" data-admin hidden>Data Management</button>
       </nav>
@@ -179,7 +178,7 @@
         </div>
       </section>
 
-      <section id="matchups" class="tab-content"><h2>Tournament Matchups</h2><div id="matchSetup"></div><div id="matchBoard"></div></section>
+      <section id="matchups" class="tab-content" data-admin hidden><h2>Tournament Matchups</h2><div id="matchSetup"></div><div id="matchBoard"></div></section>
       <section id="scoring" class="tab-content">
         <div class="section">
           <h2>Live Scoring</h2>
@@ -190,9 +189,6 @@
         </div>
       </section>
 
-      <section id="leaderboard" class="tab-content">
-        <div class="section"><h2>Leaderboards</h2><div id="leaderboards"></div></div>
-      </section>
 
       <section id="sidegames" class="tab-content">
         <div class="section"><h2>Skins</h2><div id="skinsBoard"></div></div>
@@ -491,7 +487,7 @@
     ['tripName','location','startDate','endDate'].forEach(id => document.addEventListener('change', e => { if(e.target.id===id) saveTripData(); }));
 
     function switchTab(tabName, btn){
-      if(['setup','management'].includes(tabName)&&window.currentRole!=='admin')return;
+      if(['setup','management','matchups'].includes(tabName)&&window.currentRole!=='admin')return;
       document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
       document.querySelectorAll('.tab-button').forEach(b => b.classList.remove('active'));
       $(tabName).classList.add('active');
@@ -500,7 +496,6 @@
       if(tabName === 'management') renderManagement();
       if(tabName === 'matchups') renderMatchups();
       if(tabName === 'scoring') renderScorecard();
-      if(tabName === 'leaderboard') renderLeaderboards();
       if(tabName === 'sidegames') renderSkinsBoard();
     }
 
@@ -602,7 +597,7 @@
 
     function renderAll(){
       renderTrip(); renderItinerary(); renderStats(); renderTeams(); renderCourses(); renderRounds(); renderSelects();
-      renderScorecard(); renderLeaderboards(); renderSkinsBoard(); renderExpenses(); renderComments(); renderCurrentMatches(); renderMatchups(); renderManagement(); renderIdentity(); renderMyTournament(); applyRole();
+      renderScorecard(); renderSkinsBoard(); renderExpenses(); renderComments(); renderCurrentMatches(); renderMatchups(); renderManagement(); renderIdentity(); renderMyTournament(); applyRole();
     }
 
 
@@ -644,7 +639,7 @@
       $('startDate').value = t.startDate || '2027-06-04';
       $('endDate').value = t.endDate || '2027-06-05';
       $('tripNotes').value = state.notes || '';
-      $('siteTitle').textContent = '⛳ ' + ($('tripName').value || 'Nisswa Classic');
+      $('siteTitle').textContent = $('tripName').value || 'Nisswa Classic';
       document.title = ($('tripName').value || 'Nisswa Classic') + ' - Tournament Central';
     }
 
@@ -812,29 +807,6 @@
       $('scorecard').innerHTML = `<h3>${escapeHtml(round.name)} — ${escapeHtml(round.courseName || '')}</h3><div class="scorecard-wrap"><table><thead><tr><th>Player</th>${header}<th>Gross</th><th>Net</th><th>Thru</th></tr></thead><tbody>${rows}</tbody></table></div>`;
     }
 
-    function roundLeaderboard(roundId){
-      return playersArray().map(p => ({...p, ...playerTotals(roundId,p)})).sort((a,b)=> (b.holes-a.holes) || (a.net-b.net) || (a.gross-b.gross));
-    }
-
-    function renderLeaderboards(){
-      const rounds = roundsArray();
-      if(rounds.length===0){ $('leaderboards').innerHTML='<div class="empty">Create rounds to see leaderboards.</div>'; return; }
-      const teamTotals = calculateTeamCup();
-      const overall = playersArray().map(p => {
-        let gross=0, net=0, holes=0;
-        rounds.forEach(r => { const t=playerTotals(r.id,p); if(t.net===null) return; gross+=t.gross; net+=t.net; holes+=t.holes; });
-        return {...p,gross,net,holes};
-      }).filter(p=>p.holes>0).sort((a,b)=>a.net-b.net);
-      const overallHtml = leaderboardTable(overall, 'Overall Net Leaderboard');
-      const roundHtml = rounds.map(r => leaderboardTable(roundLeaderboard(r.id).filter(p=>p.holes>0 && p.net!==null), `${escapeHtml(r.name)} Leaderboard`)).join('');
-      $('leaderboards').innerHTML = `<div class="grid two"><div class="stat-card"><div class="stat-value">${teamTotals.blue}</div><div class="stat-label">${escapeHtml(teamName('blue'))} Points</div></div><div class="stat-card red"><div class="stat-value">${teamTotals.red}</div><div class="stat-label">${escapeHtml(teamName('red'))} Points</div></div></div><br>${overallHtml}${roundHtml}`;
-    }
-
-    function leaderboardTable(rows, title){
-      if(!rows.length) return `<h3>${title}</h3><div class="empty">No scores yet.</div>`;
-      return `<h3>${title}</h3><div class="scorecard-wrap"><table><thead><tr><th>Player</th><th>Team</th><th>Gross</th><th>Net</th><th>Thru</th></tr></thead><tbody>${rows.map((p,i)=>`<tr class="${personalClass([p.id])}"><td>${i===0?'🏆 ':''}${escapeHtml(p.name)}${youTag([p.id])}</td><td><span class="pill ${p.team}">${escapeHtml(teamName(p.team))}</span></td><td>${p.gross}</td><td class="net">${p.net}</td><td>${p.holes}</td></tr>`).join('')}</tbody></table></div>`;
-    }
-
     function weekendSkins(){
       const players=playersArray(), sessions=sessionDefs.filter(d=>d[4]);
       const ready=players.length===16&&state.trip.draftLocked;
@@ -948,7 +920,7 @@
       const repeats=(a,b,same)=>history.reduce((n,m)=>n+Number(same?['blue','red'].some(t=>m[t].includes(a)&&m[t].includes(b)):(m.blue.includes(a)&&m.red.includes(b))||(m.red.includes(a)&&m.blue.includes(b))),0);
       let best=null,cost=Infinity;for(let k=0;k<(method==='random'?1:4000);k++){const x=shuffled(blue),y=shuffled(red),rows=[];let c=0;for(let i=0;i<8;i+=size){const a=x.slice(i,i+size),b=y.slice(i,i+size);rows.push({blue:a.map(p=>p.id),red:b.map(p=>p.id)});c+=Math.abs(strength(a)-strength(b));if(method==='rotational'){if(size===2)c+=100*(repeats(a[0].id,a[1].id,true)+repeats(b[0].id,b[1].id,true));for(const p of a)for(const q of b)c+=100*repeats(p.id,q.id,false);}}if(c<cost){cost=c;best=rows;}}
       if(confirm('Replace this session lineup?'))await patch('rounds/'+selectedSession,{lineup:best,pairingMethod:method});});}
-    function renderMatchups(){const r=state.rounds[selectedSession], admin=window.currentRole==='admin', editable=admin&&state.trip.draftLocked&&r&&!r.lineupLocked;
+    function renderMatchups(){if(window.currentRole!=='admin'){ $('matchSetup').innerHTML=''; $('matchBoard').innerHTML=''; return; } const r=state.rounds[selectedSession], admin=window.currentRole==='admin', editable=admin&&state.trip.draftLocked&&r&&!r.lineupLocked;
       $('matchSetup').innerHTML=`<div class="input-row"><button data-admin class="secondary" onclick="editTeamNames()">Edit Team Names</button><button data-admin onclick="editAllowances()">Handicap Allowances</button><div><label>Session</label><select onchange="selectSession(this.value)">${sessionDefs.map(d=>`<option value="${d[0]}" ${d[0]===selectedSession?'selected':''}>${escapeHtml(d[1])}</option>`).join('')}</select></div></div>`;
       if(!r){$('matchBoard').innerHTML='<div class="empty">Create tournament sessions to begin.</div>';return;}
       const rows=lineup(r);$('matchBoard').innerHTML=teeBoard(r)+`<div class="card"><b>${escapeHtml(r.name)}</b> • ${holeCountFor(selectedSession)} holes • ${rows.length} points • ${r.lineupLocked?'Locked':'Open'}<p class="mini">${!state.trip.draftLocked?'Lock the team draft before assigning matchups.':'Balanced and rotational methods use course handicaps when available, otherwise Handicap Index estimates.'}</p>${editable?'<div class="input-row"><button onclick="generateLineup(\'balanced\')">Balanced</button><button onclick="generateLineup(\'random\')">Random</button><button onclick="generateLineup(\'rotational\')">Rotational</button></div>':''}<button data-admin onclick="lockLineup()">${r.lineupLocked?'Unlock lineup':'Lock lineup'}</button></div>`+rows.map((m,i)=>`<div class="card ${ownGroup(r)===(r.format==='singles'?Math.floor(i/2):i)?personalClass([window.currentPlayerId]):''}" style="margin-top:12px"><h3>Match ${i+1}${youTag([...m.blue,...m.red])}</h3><p class="mini">Foursome ${r.format==='singles'?Math.floor(i/2)+1:i+1} · ${timeLabel(groupTime(r,r.format==='singles'?Math.floor(i/2):i))}</p><div class="grid two">${['blue','red'].map(t=>`<div class="team-box ${t==='red'?'red':''}"><b>${escapeHtml(teamName(t))}</b>${m[t].map((id,j)=>editable?`<select style="margin-top:8px" onchange="setSlot(${i},'${t}',${j},this.value)"><option value="">Select golfer</option>${playersArray().filter(p=>p.team===t).map(p=>`<option value="${p.id}" ${p.id===id?'selected':''} ${p.id!==id&&rows.some(x=>x[t].includes(p.id))?'disabled':''}>${escapeHtml(p.name)} (${p.handicap})</option>`).join('')}</select>`:`<p>${escapeHtml(state.teams[id]?.name||'Unassigned')}</p>`).join('')}</div>`).join('')}</div></div>`).join('');}
